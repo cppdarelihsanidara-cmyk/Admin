@@ -158,7 +158,10 @@
         ctx.lineTo(W, 136);
         ctx.bezierCurveTo(W * 0.72, 184, W * 0.25, 118, 0, 74);
         ctx.closePath();
-        ctx.fillStyle = NAVY;
+        var waveBlueGrad = ctx.createLinearGradient(0, 0, W, 140);
+        waveBlueGrad.addColorStop(0, NAVY_LIGHT);
+        waveBlueGrad.addColorStop(1, NAVY);
+        ctx.fillStyle = waveBlueGrad;
         ctx.fill();
 
         // موجة التذييل الذهبية ثم الكحلية
@@ -177,7 +180,10 @@
         ctx.lineTo(W, H - 82);
         ctx.bezierCurveTo(W * 0.72, H - 124, W * 0.28, H - 52, 0, H - 86);
         ctx.closePath();
-        ctx.fillStyle = NAVY;
+        var waveBlueGrad = ctx.createLinearGradient(0, 0, W, 140);
+        waveBlueGrad.addColorStop(0, NAVY_LIGHT);
+        waveBlueGrad.addColorStop(1, NAVY);
+        ctx.fillStyle = waveBlueGrad;
         ctx.fill();
 
         // علامة مائية خفيفة للشعار في الوسط

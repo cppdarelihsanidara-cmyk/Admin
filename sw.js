@@ -2,7 +2,7 @@
 'use strict';
 
 var CACHE_PREFIX = 'de-admin-';
-var CACHE = CACHE_PREFIX + 'prod-20261203-v2';
+var CACHE = CACHE_PREFIX + 'prod-20261203-v3';
 var APP_SCOPE = new URL(self.registration.scope);
 var SHELL = [
   './', 'index.html', 'manage.html', 'navback.js', 'icons.js', 'icons.css',

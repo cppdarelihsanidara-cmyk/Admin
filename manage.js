@@ -7213,7 +7213,7 @@
     { key: '2', label: 'مساعدة لفظية كلية', abbr: '(م . ل . ك)', grade: '2' },
     { key: '3', label: 'مساعدة لفظية جزئية', abbr: '(م . ل . ج)', grade: '3' },
     { key: '4', label: 'مساعدة بالإشارة', abbr: '(م . إ)', grade: '4' },
-    { key: '5', label: 'مستقل لا يحتاج تدريب', abbr: '(م)', grade: 'T' }
+    { key: '5', label: 'مستقل لا يحتاج تدريب', abbr: '(م)', grade: '5' }
   ];
 
   var DAH_TOOL_INSTRUCTIONS_TEXT = 'يعطى الطفل خمسة فرص لإكمال المهمة المطلوبة منه وتوضع علامة (+) في المربع المقابل إذا نجح الطالب في المهمة أو علامة (-) إذا فشل ومن ثم تسجل الدرجة النهائية في المربع الخاص بالدرجة. وفي حالة عدم مقدرة الطفل على انجاز هذه المهمة بعد ثلاث محاولات متتالية يسجل له درجة صفر على هذه المهمة أما في حالة قيام الطفل بأداء المهمة بشكل صحيح من المحاولة الأولى فتعاد المحاولة ثلاث مرات أخرى (انظر المثال في الجدول التالي) حيث يتوجب على الطفل أن يؤدي المهمة بمستوى (4 من أصل 5 مرات) لكي نعتبره قادراً على أداء المهمة (80%). ومن غير الضروري أن يحقق هذا النجاح بشكل متتابع أو في نفس المكان.';
@@ -7477,7 +7477,8 @@
     var logoImg = h('img', { class: 'dah-qual-v2-logo', alt: 'شعار الجمعية' });
     logoImg.setAttribute('src', 'logo-sq.png');
 
-    var supsArr = (ev.supervisors && ev.supervisors.length) ? ev.supervisors : [{ name: 'أمير زكرياء', role: 'مدير المركز' }];
+    var supsArr = (ev.supervisors || []).filter(function (sp) { return sp && (String(sp.name || '').trim() || String(sp.role || '').trim()); });
+    if (!supsArr.length) supsArr = [{ name: 'أمير زكرياء', role: 'مدير المركز' }];
     var supTbody = h('tbody');
     supsArr.forEach(function (sp) {
       supTbody.appendChild(h('tr', null,
@@ -12708,8 +12709,13 @@
               class: 'eval-compact-score-btn' + (it.score === sc ? ' is-selected' : ''),
               text: sc,
               onclick: function () {
-                it.score = (it.score === sc ? '' : sc);
+                var newSc = (it.score === sc ? '' : sc);
+                it.score = newSc;
                 it.yn = '';
+                var abbrMap = { '0': '(م . ج . ك)', '1': '(م . ج . ج)', '2': '(م . ل . ك)', '3': '(م . ل . ج)', '4': '(م . إ)', '5': '(م)' };
+                var autoAbbr = newSc ? (abbrMap[newSc] || '') : '';
+                it.note = autoAbbr;
+                if (typeof noteInp !== 'undefined' && noteInp) noteInp.value = autoAbbr;
                 refreshRowVisuals();
                 updateLiveScoresInPlace();
               }
@@ -12759,8 +12765,10 @@
                 class: 'btn small light',
                 text: 'الكل ' + val,
                 onclick: function () {
-                  dm.ratings.forEach(function (it) { it.score = val; it.yn = ''; });
-                  rowUpdaters.forEach(function (u) { u.refresh(); });
+                  var qAbbrMap = { '0': '(م . ج . ك)', '1': '(م . ج . ج)', '2': '(م . ل . ك)', '3': '(م . ل . ج)', '4': '(م . إ)', '5': '(م)' };
+                  var qAbbr = qAbbrMap[val] || '';
+                  dm.ratings.forEach(function (it) { it.score = val; it.yn = ''; it.note = qAbbr; });
+                  rowUpdaters.forEach(function (u) { if (u.noteInp) u.noteInp.value = qAbbr; u.refresh(); });
                   updateLiveScoresInPlace();
                 }
               });
