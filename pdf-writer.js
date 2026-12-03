@@ -1027,7 +1027,7 @@
     ctx.fillStyle = '#8CB9DC';
     ctx.fillRect(465, legY - 10, 12, 12);
     ctx.fillStyle = '#263F65';
-    ctx.fillText('الأخضر: عدد ونسبة المهارات المكتسبة (بمعيار 4/5 فما فوق)', 459, legY);
+    ctx.fillText('الأزرق: عدد ونسبة المهارات المكتسبة (بمعيار 4/5 فما فوق)', 459, legY);
 
     var plotX = 104;
     var plotY = legY + 34;
@@ -1076,7 +1076,7 @@
       isTotal: true
     });
 
-    var numBars = barItems.length;
+    var numBars = Math.max(1, barItems.length);
     var slotW = plotW / numBars;
     var barW = Math.min(34, Math.max(14, Math.floor(slotW * 0.62)));
 
@@ -1474,9 +1474,22 @@
 
   // توليد عنصر Canvas لصفحة التقرير الكمي لعرضه مباشرة على شاشة الكمبيوتر أو طباعته
   async function renderQuantitativePageCanvas(rep, childFullName, secName, kd) {
-    await safeWaitFonts(900);
-    var logoImg = await loadLogoImage();
-    var statsObj = computeEvaluationStats(rep);
+    try { await safeWaitFonts(700); } catch (e) {}
+    var logoImg = null;
+    try { logoImg = await loadLogoImage(); } catch (e) { logoImg = null; }
+    var statsObj = computeEvaluationStats(rep || {});
+    if (!statsObj || !Array.isArray(statsObj.domainStats)) {
+      statsObj = {
+        ev: ensureParsedEval(rep || {}),
+        domainStats: [],
+        totalSkills: 0,
+        acquiredSkills: 0,
+        overallPctNum: 0,
+        overallPct: '0',
+        overallPctComma: '0,0',
+        remainingPctComma: '100,0'
+      };
+    }
     var c = document.createElement('canvas');
     c.width = 1240;
     c.height = 1754;

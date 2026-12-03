@@ -5511,3 +5511,287 @@ html, body {
   color: #123C4B;
   white-space: nowrap;
 }
+
+
+/* === DAH-SafeDev 2026-12-03: Sidebar logout visibility, compact assistance scale, new qualitative report layout === */
+.side { display: flex !important; flex-direction: column !important; }
+.side #nav { flex: 1 1 auto !important; overflow-y: auto !important; min-height: 0 !important; }
+.side .side-foot {
+  flex-shrink: 0 !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  position: sticky !important;
+  bottom: 0 !important;
+  background: inherit !important;
+  z-index: 5 !important;
+}
+.side .side-signout-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+  background: rgba(220, 38, 38, 0.10) !important;
+  color: #B91C1C !important;
+  border: 1px solid rgba(220, 38, 38, 0.28) !important;
+  font-weight: 800 !important;
+  cursor: pointer !important;
+}
+.side .side-signout-btn:hover {
+  background: rgba(220, 38, 38, 0.18) !important;
+}
+
+/* Compact Assistance Scale Legend Table (69511.png) */
+.dah-scale-legend-wrap {
+  margin: 0 0 12px 0;
+  background: #F8FAFC;
+  border: 1px solid #BFDBFE;
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.dah-scale-legend-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #163B65;
+  margin-bottom: 6px;
+}
+.dah-scale-legend-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  background: #FFFFFF;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.dah-scale-legend-table th {
+  background: #163B65;
+  color: #FFFFFF;
+  padding: 4px 8px;
+  font-weight: 800;
+  text-align: center;
+  border: 1px solid #1E40AF;
+}
+.dah-scale-legend-table td {
+  padding: 3px 8px;
+  border: 1px solid #CBD5E1;
+  text-align: center;
+  color: #0F172A;
+  font-weight: 700;
+}
+.dah-scale-legend-table tr:nth-child(even) td { background: #F1F5F9; }
+.dah-scale-legend-table td:first-child { text-align: right; }
+
+/* Mandatory Tool Instructions Gate */
+.dah-instructions-gate {
+  background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%);
+  border: 1.5px solid #2563EB;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin: 10px 0 14px 0;
+}
+.dah-instructions-gate h4 {
+  margin: 0 0 8px 0;
+  color: #163B65;
+  font-size: 1rem;
+  font-weight: 900;
+}
+.dah-instructions-gate p {
+  margin: 0 0 12px 0;
+  color: #1E293B;
+  font-size: 0.92rem;
+  line-height: 1.85;
+  text-align: justify;
+}
+
+/* Most-frequent level summary table */
+.dah-mode-summary-box {
+  margin-top: 14px;
+  background: #FFFFFF;
+  border: 1.5px solid #163B65;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.dah-mode-summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  margin-top: 8px;
+}
+.dah-mode-summary-table th {
+  background: #163B65;
+  color: #FFFFFF;
+  padding: 6px 10px;
+  border: 1px solid #1E3A8A;
+  font-weight: 800;
+}
+.dah-mode-summary-table td {
+  padding: 6px 10px;
+  border: 1px solid #CBD5E1;
+  color: #0F172A;
+}
+.dah-mode-summary-table tr:nth-child(even) td { background: #F8FAFC; }
+
+/* New Qualitative Analytical Report (تقرير اللجنة البيداغوجية والتربوية.pdf) — Multi-page safe */
+.dah-qual-v2 {
+  background: #FFFFFF !important;
+  color: #0F172A !important;
+  padding: 18px 20px !important;
+  border: 1.5px solid #CBD5E1 !important;
+  border-radius: 8px !important;
+  max-height: none !important;
+  overflow: visible !important;
+  direction: rtl;
+}
+.dah-qual-v2-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 2px solid #CBD5E1;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  gap: 12px;
+}
+.dah-qual-v2-titles { flex: 1; text-align: center; }
+.dah-qual-v2-titles .org1 { font-size: 13.5px; font-weight: 800; color: #0F2942; }
+.dah-qual-v2-titles .org2 { font-size: 13px; font-weight: 800; color: #163B65; margin-top: 2px; }
+.dah-qual-v2-titles .loc { font-size: 11.5px; color: #475569; margin-top: 2px; }
+.dah-qual-v2-titles .doc-title { font-size: 17px; font-weight: 900; color: #0F2942; margin: 6px 0 0 0; }
+.dah-qual-v2-logo { width: 64px; height: 64px; object-fit: contain; flex-shrink: 0; }
+.dah-qual-v2-period {
+  text-align: center;
+  font-weight: 900;
+  font-size: 13px;
+  color: #0F2942;
+  background: #F8FAFC;
+  border-top: 1px solid #CBD5E1;
+  border-bottom: 1px solid #CBD5E1;
+  border-right: 4px solid #163B65;
+  border-left: 4px solid #163B65;
+  padding: 6px 10px;
+  margin-bottom: 8px;
+}
+.dah-qual-v2-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.dah-qual-v2-tbl th, .dah-qual-v2-tbl td {
+  border: 1px solid #CBD5E1;
+  padding: 5px 8px;
+  text-align: right;
+  vertical-align: middle;
+}
+.dah-qual-v2-tbl th {
+  background: #E2E8F0;
+  color: #0F2942;
+  font-weight: 800;
+  text-align: center;
+}
+.dah-qual-v2-banner {
+  background: #0F2942;
+  color: #FFFFFF;
+  text-align: center;
+  font-weight: 900;
+  font-size: 13px;
+  padding: 6px 10px;
+  margin: 8px 0;
+}
+.dah-qual-v2-banner.is-summary {
+  background: #163B65;
+}
+.dah-qual-v2-body-grid {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  gap: 10px;
+  align-items: stretch;
+  margin-bottom: 10px;
+}
+@media (max-width: 720px) {
+  .dah-qual-v2-body-grid { grid-template-columns: 1fr; }
+}
+.dah-qual-v2-general {
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  display: flex;
+  flex-direction: column;
+}
+.dah-qual-v2-general-hdr {
+  background: #E2E8F0;
+  color: #0F2942;
+  font-weight: 800;
+  font-size: 12.5px;
+  text-align: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid #CBD5E1;
+}
+.dah-qual-v2-general-body {
+  padding: 10px;
+  font-size: 12.5px;
+  line-height: 1.75;
+  white-space: pre-wrap;
+  word-break: break-word;
+  flex: 1;
+}
+.dah-qual-v2-domains {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dah-qual-v2-dom-card {
+  border: 1px solid #CBD5E1;
+  border-left: 4px solid #163B65;
+  background: #FFFFFF;
+}
+.dah-qual-v2-dom-card.d2 { border-left-color: #B91C1C; }
+.dah-qual-v2-dom-card.d3 { border-left-color: #0284C7; }
+.dah-qual-v2-dom-card.d4 { border-left-color: #D97706; }
+.dah-qual-v2-dom-card.d5 { border-left-color: #2563EB; }
+.dah-qual-v2-dom-card.d6 { border-left-color: #334155; }
+.dah-qual-v2-dom-hdr {
+  background: #F1F5F9;
+  color: #0F2942;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 5px 10px;
+  border-bottom: 1px solid #E2E8F0;
+}
+.dah-qual-v2-dom-body {
+  padding: 8px 10px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+  min-height: 36px;
+}
+.dah-qual-v2-sw-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.dah-qual-v2-sw-table th {
+  background: #F1F5F9;
+  color: #0F2942;
+  font-weight: 800;
+  padding: 6px 10px;
+  border: 1px solid #CBD5E1;
+  text-align: center;
+  width: 50%;
+}
+.dah-qual-v2-sw-table td {
+  padding: 8px 12px;
+  border: 1px solid #CBD5E1;
+  vertical-align: top;
+  line-height: 1.7;
+}
+@media print {
+  .official-eval-paper.mode-notes .oep-written-page-box,
+  .dah-qual-v2 {
+    max-height: none !important;
+    overflow: visible !important;
+    page-break-inside: auto !important;
+  }
+}

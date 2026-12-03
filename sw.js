@@ -1,17 +1,17 @@
-/* Service worker — Dar El-Ihsan Portal (Admin-main). */
+/* Service worker — Dar El-Ihsan Admin Portal (isolated). */
 'use strict';
 
 var CACHE_PREFIX = 'de-admin-';
-var CACHE = CACHE_PREFIX + 'prod-20261128-secfix3';
+var CACHE = CACHE_PREFIX + 'prod-20261203-v1';
 var APP_SCOPE = new URL(self.registration.scope);
 var SHELL = [
-  './', 'index.html', 'manage.html', 'theme-switcher.js', 'xlsx-writer.js', 'navback.js', 'icons.js', 'icons.css',
-  'portal.css',   'manage-theme.css', 'dar-ihsan-glass.css', 'mobile-admin.css', 
-  'pdf-writer.js', 'zip-builder.js', 'pwa.css', 'pwa.js', 'cms-config.js', 
-   'de-core.js', 'username.js', 'manage.js', 'card.js', 'centers.js',
-  'fr-names.js', 'qr-encoder.js', 'qr-gen.js', 'qr.js', 'logo.png', 'logo-sq.png',
-  'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
-  'manage.webmanifest',  'manifest.webmanifest'
+  './', 'index.html', 'manage.html', 'navback.js', 'icons.js', 'icons.css',
+  'portal.css', 'manage-theme.css', 'dar-ihsan-glass.css', 'mobile-admin.css',
+  'pdf-writer.js', 'zip-builder.js', 'xlsx-writer.js', 'pwa.css', 'pwa.js',
+  'cms-config.js', 'de-core.js', 'username.js', 'manage.js', 'card.js',
+  'centers.js', 'curriculum.js', 'fr-names.js', 'qr-encoder.js', 'qr-gen.js',
+  'logo.png', 'logo-sq.png', 'icon-192.png', 'icon-512.png',
+  'icon-maskable-512.png', 'apple-touch-icon.png', 'manage.webmanifest'
 ];
 
 function resolveScopedUrl(rawUrl, fallbackFile) {
@@ -46,7 +46,7 @@ self.addEventListener('install', function (event) {
       return Promise.all(SHELL.map(function (file) {
         var url = new URL(file, APP_SCOPE).href;
         return cache.add(url).catch(function (error) {
-          console.warn('PWA shell asset was not cached:', file, error);
+          console.warn('Admin PWA shell asset was not cached:', file, error);
         });
       }));
     }).then(function () { return self.skipWaiting(); })
@@ -85,8 +85,8 @@ self.addEventListener('fetch', function (event) {
         if (cached) return cached;
         if (request.mode === 'navigate') {
           return caches.match(new URL('manage.html', APP_SCOPE).href)
-            .then(function (parentPage) {
-              return parentPage || caches.match(new URL('index.html', APP_SCOPE).href);
+            .then(function (adminPage) {
+              return adminPage || caches.match(new URL('index.html', APP_SCOPE).href);
             })
             .then(function (fallback) { return fallback || Response.error(); });
         }
@@ -132,8 +132,8 @@ self.addEventListener('push', function (event) {
     } catch (e2) {}
   }
 
-  var title = String(payload.title || 'دار الإحسان').trim() || 'دار الإحسان';
-  var body = String(payload.body || 'لديك إشعار جديد في فضاء الأولياء').trim() || 'لديك إشعار جديد في فضاء الأولياء';
+  var title = String(payload.title || 'لوحة إدارة دار الإحسان').trim() || 'لوحة إدارة دار الإحسان';
+  var body = String(payload.body || 'لديك إشعار إداري جديد في لوحة دار الإحسان').trim() || 'لديك إشعار إداري جديد في لوحة دار الإحسان';
   var rawUrl = (payload.data && payload.data.url) || payload.url || 'manage.html';
   var targetUrl = resolveScopedUrl(rawUrl, 'manage.html').href;
 
@@ -142,7 +142,7 @@ self.addEventListener('push', function (event) {
     icon: resolveAssetUrl(payload.icon, 'icon-192.png'),
     badge: resolveAssetUrl(payload.badge, 'logo-sq.png'),
     vibrate: [200, 100, 200, 100, 400],
-    tag: String(payload.tag || ('de-push-' + Date.now())),
+    tag: String(payload.tag || ('de-admin-push-' + Date.now())),
     renotify: true,
     requireInteraction: payload.requireInteraction !== false,
     data: Object.assign({}, payload.data && typeof payload.data === 'object' ? payload.data : {}, { url: targetUrl })
