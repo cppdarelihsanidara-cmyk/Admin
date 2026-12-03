@@ -1414,10 +1414,10 @@
     var stripH = 156;
     var stampBoxX = donutBoxX + 16;
     var stampBoxW = 336;
-    ctx.fillStyle = '#1F513A';
+    ctx.fillStyle = '#163B65';
     ctx.textAlign = 'right';
     ctx.font = 'bold 15px "Cairo", "IBM Plex Sans Arabic", sans-serif';
-    ctx.fillText('مدير المركز', M + 140, stripY + 24);
+    ctx.fillText('مدير المركز', stampBoxX + 140, stripY + 24);
     ctx.fillStyle = '#475569';
     ctx.font = '13px "Cairo", "IBM Plex Sans Arabic", sans-serif';
     // open white space for signature
@@ -3418,7 +3418,8 @@
     ctx.font = 'bold 18px "Cairo", sans-serif';
     ctx.fillText('إمضاء المدير', 180, curY);
 
-    return await exportCanvasToPdfBytes(c, 'a4');
+    var jpg = await canvasToJpegBytes(c, 0.94);
+    return buildPdfBinary([{ data: jpg, width: W, height: H }]);
   }
 
 
