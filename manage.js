@@ -3866,7 +3866,7 @@
               hiddenArchivedProgs.map(function (ap) {
                 return h('div', { style: 'display:flex; justify-content:space-between; align-items:center; padding:6px 10px; background:#F8FAFC; border-radius:8px; font-size:12px;' },
                   h('span', { style: 'font-weight:700; color:#334155;', text: (ap.title || 'برنامج أسبوعي') + ' — ' + fmt(ap.published_at || ap.updated_at || ap.created_at) }),
-                  h('button', { type: 'button', class: 'btn small light', text: 'عرض', onclick: function () { programArchiveMode = 'all'; expandedSecId = sec.id; expandedProgId = String(ap.id || ''); activeWeekState = buildEditableWeekStateFromProgram(ap, sec.name); renderProgramsDashboard(); } })
+                  h('button', { type: 'button', class: 'btn small light', text: 'عرض', onclick: function () { programArchiveMode = 'all'; expandedSecId = sec.id; expandedProgId = String(ap.id || ''); activeWeekState = parseExistingProgramState(ap, sections); isMergeMode = false; mergeSelectedCells = {}; renderProgramsDashboard(); } })
                 );
               })
             )

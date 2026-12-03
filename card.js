@@ -6,7 +6,7 @@
   'use strict';
 
   var W = 1011, H = 638;
-  var NAVY = '#172F50', GOLD = '#C9A449', GOLD_LIGHT = '#E6C97A', INK = '#172F50', WHITE = '#FFFFFF';
+  var NAVY = '#1E4E8C', NAVY_LIGHT = '#2B6CB0', GOLD = '#D4AF37', GOLD_LIGHT = '#F2DC8C', INK = '#17375E', WHITE = '#FFFFFF';
   var FONT = '"IBM Plex Sans Arabic", "Cairo", "Tajawal", "Segoe UI", Tahoma, sans-serif';
 
   function dateLabel(iso) {
@@ -124,7 +124,7 @@
     return Promise.resolve().then(function () {
       if (!info || !info.url) throw new Error('رابط البطاقة مفقود.');
       var url = checkUrl(info.url);
-      var officialTitle = 'المركز النفسي البيداغوجي دار الإحسان';
+      var officialTitle = 'المركز النفسي البيداغوجي لذوي الإحتياجات الخاصة دار الإحسان';
       return fontsReady().then(function () {
         return loadImage('logo-sq.png').then(function (lg) { return lg || loadImage('logo.png'); });
       }).then(function (logo) {
@@ -135,7 +135,11 @@
         ctx.textBaseline = 'alphabetic';
 
         // خلفية بيضاء مع إطار ذهبي وكحلي خارجي
-        ctx.fillStyle = WHITE;
+        var bgGrad = ctx.createLinearGradient(0, 0, W, H);
+        bgGrad.addColorStop(0, '#FFFFFF');
+        bgGrad.addColorStop(0.55, '#F7FAFF');
+        bgGrad.addColorStop(1, '#EDF4FC');
+        ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, W, H);
 
         // موجة الترويسة الذهبية ثم الكحلية

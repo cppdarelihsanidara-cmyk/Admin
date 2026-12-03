@@ -648,7 +648,7 @@
           isRated: isRated,
           badgeText: isRated ? (it.yn ? it.yn : (sc + '/5')) : '0/5',
           statusText: acquired ? 'مكتسبة' : (isRated ? 'غير مكتسبة' : 'لم تقيَّم'),
-          note: it.note || it.obs || (acquired ? 'مكتسبة (4/5 فما فوق)' : (isRated ? 'قيد الاكتساب' : 'لم تقيَّم'))
+          note: (function () { var abbrMap = { '0': '(م . ج . ك)', '1': '(م . ج . ج)', '2': '(م . ل . ك)', '3': '(م . ل . ج)', '4': '(م . إ)', '5': '(م)' }; var rawN = String(it.note || it.obs || '').trim(); if (rawN && rawN !== 'مكتسبة (4/5 فما فوق)' && rawN !== 'قيد الاكتساب' && rawN !== 'لم تقيَّم') return rawN; if (isRated) return it.yn ? it.yn : (abbrMap[String(sc)] || ''); return '—'; })()
         });
       }
 
