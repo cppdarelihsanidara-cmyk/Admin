@@ -13680,7 +13680,8 @@
      ===================================================================== */
   async function secAppts(v) {
     if (S.isEducator) return go('children');
-    var d = await getMany('appts', 'children'), rows = d[0], kids = d[1];
+    var d = await getMany('appts', 'children', 'sections', 'parents', 'links');
+    var rows = d[0], kids = d[1], sections = d[2] || [], parents = d[3] || [], parentChildren = d[4] || [];
     var kidOpts = kids.map(function (k) { return [k.id, (k.membership_no ? ('[' + k.membership_no + '] ') : '') + k.full_name]; });
 
     function edit(a) {
@@ -13726,6 +13727,12 @@
         ];
       }
     });
+    if (window.DEEvalScheduler && typeof window.DEEvalScheduler.mountSchedulerUI === 'function') {
+      window.DEEvalScheduler.mountSchedulerUI(v, {
+        h: h, C: C, toast: toast, ask: ask,
+        kids: kids, sections: sections, parents: parents, parentChildren: parentChildren
+      });
+    }
   }
 
   /* =====================================================================

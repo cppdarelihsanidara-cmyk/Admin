@@ -17,6 +17,7 @@ const ADMIN_ALLOWLIST = [
   'curriculum.js',
   'dar-ihsan-glass.css',
   'de-core.js',
+  'eval-scheduler.js',
   'fr-names.js',
   'icon-192.png',
   'icon-512.png',

@@ -2,13 +2,13 @@
 'use strict';
 
 var CACHE_PREFIX = 'de-admin-';
-var CACHE = CACHE_PREFIX + 'prod-20261203-v3';
+var CACHE = CACHE_PREFIX + 'prod-20261203-v4';
 var APP_SCOPE = new URL(self.registration.scope);
 var SHELL = [
   './', 'index.html', 'manage.html', 'navback.js', 'icons.js', 'icons.css',
   'portal.css', 'manage-theme.css', 'dar-ihsan-glass.css', 'mobile-admin.css',
   'pdf-writer.js', 'zip-builder.js', 'xlsx-writer.js', 'pwa.css', 'pwa.js',
-  'cms-config.js', 'de-core.js', 'username.js', 'manage.js', 'card.js',
+  'cms-config.js', 'de-core.js', 'eval-scheduler.js', 'username.js', 'manage.js', 'card.js',
   'centers.js', 'curriculum.js', 'fr-names.js', 'qr-encoder.js', 'qr-gen.js',
   'logo.png', 'logo-sq.png', 'icon-192.png', 'icon-512.png',
   'icon-maskable-512.png', 'apple-touch-icon.png', 'manage.webmanifest'
