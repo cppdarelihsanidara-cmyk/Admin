@@ -1,55 +1,44 @@
-/* eval-scheduler.js — نظام برمجة مواعيد التقييم الفردية وإرسال الدعوات عبر WhatsApp (قالب dah_evaluation_meeting)
-   دار الإحسان — المركز النفسي البيداغوجي لذوي الإحتياجات الخاصة (DAH-SafeDev) */
+/**
+ * Dar El Ihsan — Evaluation Appointments Scheduler & WhatsApp Manager (v6)
+ * Mounted inside existing `secAppts` without modifying any other module or DB table directly.
+ * Excludes البستنة (Gardening) & التمهين (Vocational) from all selectors and auto-distribution.
+ * Uses official WhatsApp Cloud API template "dah_evaluation_meeting" with 4 parameters.
+ */
 (function (root) {
   'use strict';
 
   var TEMPLATE_NAME = 'dah_evaluation_meeting';
-  var TEMPLATE_LANG = 'ar';
-  var META_MARKER = '[DE_EVAL_MEETING]';
 
   var EVAL_TYPES = [
-    {
-      key: 't1_diagnostic',
-      label: 'التقييم التشخيصي للثلاثي الأول',
-      waVar4: 'التقييم التشخيصي للثلاثي الأول وتحديد نقطة الانطلاق'
-    },
-    {
-      key: 't2_progress',
-      label: 'تقييم الثلاثي الثاني',
-      waVar4: 'تقييم الثلاثي الثاني وقياس التقدم ومراجعة الأهداف'
-    },
-    {
-      key: 't3_gains',
-      label: 'تقييم الثلاثي الثالث',
-      waVar4: 'تقييم الثلاثي الثالث ومراجعة المكتسبات وتقييم الأهداف'
-    },
-    {
-      key: 'annual_final',
-      label: 'التقييم النهائي والحصيلة السنوية',
-      waVar4: 'التقييم النهائي وإعداد الحصيلة السنوية ومناقشة التوجيه المستقبلي'
-    }
+    { key: 't1', label: 'تقييم الثلاثي الأول' },
+    { key: 't2', label: 'تقييم الثلاثي الثاني' },
+    { key: 't3', label: 'تقييم الثلاثي الثالث' },
+    { key: 'annual', label: 'التقييم النهائي والحصيلة السنوية' }
   ];
 
-  var MEETING_STATUSES = [
-    { key: 'scheduled', label: 'مجدول', tone: 'gold' },
-    { key: 'pending_invite', label: 'بانتظار إرسال الدعوة', tone: 'gray' },
-    { key: 'invite_sent', label: 'أُرسلت الدعوة', tone: 'ok' },
-    { key: 'delivered', label: 'تم التسليم', tone: 'ok' },
-    { key: 'confirmed', label: 'تم تأكيد الحضور', tone: 'ok' },
-    { key: 'reschedule_requested', label: 'طلب الولي تغيير الموعد', tone: 'gold' },
-    { key: 'unconfirmed', label: 'لم يتم تأكيد الحضور', tone: 'gray' },
-    { key: 'completed', label: 'تم اللقاء', tone: 'ok' },
-    { key: 'cancelled', label: 'أُلغي الموعد', tone: 'bad' }
-  ];
+  var APPT_STATUS_META = {
+    draft:     { label: 'غير معتمد (مسودة)', bg: '#FEF3C7', color: '#92400E', border: '#FCD34D' },
+    approved:  { label: 'معتمد',             bg: '#DBEAFE', color: '#1E40AF', border: '#93C5FD' },
+    sent:      { label: 'تم إرسال الدعوة',    bg: '#E0F2FE', color: '#0369A1', border: '#7DD3FC' },
+    confirmed: { label: 'مؤكد من الولي',      bg: '#DCFCE7', color: '#166534', border: '#86EFAC' },
+    cancelled: { label: 'ملغى',              bg: '#FEE2E2', color: '#991B1B', border: '#FCA5A5' }
+  };
 
-  var DAY_LABELS = [
-    { idx: 0, key: 'sun', label: 'الأحد' },
-    { idx: 1, key: 'mon', label: 'الإثنين' },
-    { idx: 2, key: 'tue', label: 'الثلاثاء' },
-    { idx: 3, key: 'wed', label: 'الأربعاء' },
-    { idx: 4, key: 'thu', label: 'الخميس' },
-    { idx: 5, key: 'fri', label: 'الجمعة' },
-    { idx: 6, key: 'sat', label: 'السبت' }
+  var WA_STATUS_META = {
+    not_sent:  { label: 'لم يتم الإرسال', bg: '#F1F5F9', color: '#475569' },
+    sending:   { label: 'جارٍ الإرسال',    bg: '#FEF3C7', color: '#92400E' },
+    sent:      { label: 'تم الإرسال',      bg: '#DBEAFE', color: '#1E40AF' },
+    delivered: { label: 'تم التسليم',      bg: '#E0F2FE', color: '#0369A1' },
+    read:      { label: 'تمت القراءة',     bg: '#DCFCE7', color: '#166534' },
+    failed:    { label: 'فشل الإرسال',     bg: '#FEE2E2', color: '#991B1B' }
+  };
+
+  var DAYS_AR = [
+    { dow: 0, label: 'الأحد' },
+    { dow: 1, label: 'الإثنين' },
+    { dow: 2, label: 'الثلاثاء' },
+    { dow: 3, label: 'الأربعاء' },
+    { dow: 4, label: 'الخميس' }
   ];
 
   function getEvalTypeMeta(key) {
@@ -59,768 +48,1003 @@
     return EVAL_TYPES[0];
   }
 
-  function getStatusMeta(key) {
-    for (var i = 0; i < MEETING_STATUSES.length; i++) {
-      if (MEETING_STATUSES[i].key === key) return MEETING_STATUSES[i];
+  function getStatusMeta(status) {
+    return APPT_STATUS_META[status] || APPT_STATUS_META.draft;
+  }
+
+  function getWaStatusMeta(waStatus) {
+    return WA_STATUS_META[waStatus] || WA_STATUS_META.not_sent;
+  }
+
+  /**
+   * Mandatory business rule: strictly exclude البستنة (Gardening) & التمهين (Vocational)
+   * from all section selection options and automatic appointment distribution.
+   */
+  function isExcludedSection(sec) {
+    if (!sec) return true;
+    var text = (String(sec.name || '') + ' ' + String(sec.slug || '') + ' ' + String(sec.branch_slug || '') + ' ' + String(sec.branch_name || '')).toLowerCase();
+    var patterns = [
+      'بستنة', 'البستنة', 'مزرعة', 'المزرعة', 'الفلاحية', 'الزراعة',
+      'تمهين', 'التمهين', 'المساعدة على العمل', 'ورشات التأهيل',
+      'farm', 'garden', 'vocational', 'work_aid'
+    ];
+    for (var i = 0; i < patterns.length; i++) {
+      if (text.indexOf(patterns[i]) >= 0) return true;
     }
-    return MEETING_STATUSES[0];
+    return false;
+  }
+
+  function filterEligibleSections(sections) {
+    return (sections || []).filter(function (s) { return !isExcludedSection(s); });
   }
 
   function timeToMin(hhmm) {
     var m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
-    if (!m) return null;
-    var hh = parseInt(m[1], 10), mm = parseInt(m[2], 10);
-    if (hh < 0 || hh > 23 || mm < 0 || mm > 59) return null;
-    return hh * 60 + mm;
+    if (!m) return 0;
+    return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
   }
 
   function minToTime(totalMin) {
     var h = Math.floor(totalMin / 60);
     var m = totalMin % 60;
-    return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+    return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m;
   }
 
   function normalizeDZPhone(raw) {
-    var d = String(raw || '')
-      .replace(/[٠-٩]/g, function (c) { return String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)); })
-      .replace(/\D/g, '');
-    if (d.indexOf('00213') === 0) d = d.slice(5);
-    else if (d.indexOf('213') === 0) d = d.slice(3);
-    else if (d.indexOf('0') === 0) d = d.slice(1);
-    return /^[567]\d{8}$/.test(d) ? ('213' + d) : null;
+    var digits = String(raw || '').replace(/[^\d]/g, '');
+    if (!digits) return '';
+    if (digits.indexOf('00213') === 0) digits = digits.slice(2);
+    if (digits.indexOf('0') === 0 && digits.length === 10) digits = '213' + digits.slice(1);
+    if (digits.indexOf('213') === 0 && digits.length === 12) return '+' + digits;
+    if (digits.length === 9 && /^[567]/.test(digits)) return '+213' + digits;
+    return digits.length >= 10 ? ('+' + digits) : '';
   }
 
-  function formatDateDMY(iso) {
-    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
-    return m ? (m[3] + '/' + m[2] + '/' + m[1]) : String(iso || '—');
+  function formatDateDMY(isoDate) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ''));
+    return m ? (m[3] + '/' + m[2] + '/' + m[1]) : String(isoDate || '');
   }
 
-  function expandMatchingDates(startDate, endDate, allowedWeekdays) {
-    var dates = [];
-    if (!startDate || !endDate) return dates;
-    var s = new Date(startDate + 'T00:00:00Z');
-    var e = new Date(endDate + 'T00:00:00Z');
-    if (isNaN(s.getTime()) || isNaN(e.getTime()) || e < s) return dates;
+  function expandMatchingDates(startIso, endIso, allowedDows) {
+    var out = [];
+    if (!startIso || !endIso) return out;
+    var cur = new Date(startIso + 'T00:00:00');
+    var end = new Date(endIso + 'T00:00:00');
+    if (isNaN(cur.getTime()) || isNaN(end.getTime()) || cur > end) return out;
     var allowedSet = {};
-    (allowedWeekdays || [0, 1, 2, 3, 4]).forEach(function (d) { allowedSet[Number(d)] = true; });
-    var cur = new Date(s.getTime());
+    (allowedDows || [0, 1, 2, 3, 4]).forEach(function (d) { allowedSet[Number(d)] = true; });
     var guard = 0;
-    while (cur <= e && guard < 180) {
+    while (cur <= end && guard < 180) {
       guard++;
-      var wd = cur.getUTCDay();
-      if (allowedSet[wd]) {
-        var iso = cur.toISOString().slice(0, 10);
-        dates.push({
-          date: iso,
-          weekday: wd,
-          dayLabel: DAY_LABELS[wd] ? DAY_LABELS[wd].label : ''
-        });
+      if (allowedSet[cur.getDay()]) {
+        var y = cur.getFullYear();
+        var mo = cur.getMonth() + 1;
+        var da = cur.getDate();
+        out.push(y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (da < 10 ? '0' : '') + da);
       }
-      cur.setUTCDate(cur.getUTCDate() + 1);
+      cur.setDate(cur.getDate() + 1);
     }
-    return dates;
+    return out;
   }
 
   function intervalsOverlap(s1, e1, s2, e2) {
     return s1 < e2 && s2 < e1;
   }
 
-  function buildIdempotencyKey(programId, childId) {
-    return 'eval_mtg_' + String(programId || 'prog') + '_' + String(childId || 'child');
+  function buildIdempotencyKey(programId, childId, evalType) {
+    return 'dah_eval_' + String(programId || 'p0') + '_' + String(childId || 'c0') + '_' + String(evalType || 't1');
   }
 
-  /* محرك التوزيع الآلي للأولياء والأطفال مع منع التضارب والتكرار وحماية المواعيد المرسلة */
-  function distributeMeetings(config, entries, existingMeetings) {
-    var evalMeta = getEvalTypeMeta(config.evalType);
-    var programId = config.programId || ('evp_' + Date.now());
-    var duration = Math.max(5, parseInt(config.durationMin, 10) || 20);
-    var breakMin = Math.max(0, parseInt(config.breakMin, 10) || 5);
-    var defaultStart = timeToMin(config.startTime || '09:00');
-    var defaultEnd = timeToMin(config.endTime || '13:00');
-    var maxPerDay = parseInt(config.maxPerDay, 10) || 0;
-    var perDayStart = config.perDayStart || {};
-    var dates = expandMatchingDates(config.startDate, config.endDate, config.weekdays);
+  /**
+   * Smart Auto-Distribution Engine
+   * - Strictly excludes البستنة & التمهين
+   * - Respects per-section custom windows, duration, break, daily cap, reception hours
+   * - Avoids multi-child parent conflicts
+   * - Prevents duplicate child scheduling in same program
+   * - Returns { scheduled, unscheduled, summary }
+   */
+  function distributeMeetings(config, kids, sections, parents, parentChildren) {
+    var eligibleSections = filterEligibleSections(sections);
+    var eligibleSecMap = {};
+    eligibleSections.forEach(function (s) { eligibleSecMap[String(s.id)] = s; });
 
+    var selectedSecIds = (config.sectionIds || []).map(String).filter(function (id) {
+      return !!eligibleSecMap[id];
+    });
+    var selectedSet = {};
+    selectedSecIds.forEach(function (id) { selectedSet[id] = true; });
+
+    // Parent lookup
+    var parentMap = {};
+    (parents || []).forEach(function (p) {
+      if (p && p.user_id) parentMap[String(p.user_id)] = p;
+      if (p && p.id) parentMap[String(p.id)] = p;
+    });
+    var childToParent = {};
+    (parentChildren || []).forEach(function (pc) {
+      if (pc && pc.child_id && pc.parent_id && !childToParent[String(pc.child_id)]) {
+        childToParent[String(pc.child_id)] = parentMap[String(pc.parent_id)] || { id: pc.parent_id };
+      }
+    });
+
+    // Target children (deduplicated by child.id, active only, in selected eligible sections)
+    var seenChild = {};
+    var targetKids = [];
+    (kids || []).forEach(function (k) {
+      if (!k || !k.id) return;
+      var cid = String(k.id);
+      if (seenChild[cid]) return;
+      if (k.status && k.status !== 'active' && k.is_active === false) return;
+      if (!selectedSet[String(k.section_id)]) return;
+      seenChild[cid] = true;
+      targetKids.push(k);
+    });
+
+    // Sort children by section then name for balanced distribution
+    targetKids.sort(function (a, b) {
+      var sa = String(a.section_id || '').localeCompare(String(b.section_id || ''));
+      if (sa !== 0) return sa;
+      return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
+    });
+
+    var dates = expandMatchingDates(config.startDate, config.endDate, config.daysOfWeek || [0, 1, 2, 3, 4]);
+    var durationMin = Math.max(5, parseInt(config.durationMin, 10) || 20);
+    var breakMin = Math.max(0, parseInt(config.breakMin, 10) || 5);
+    var maxPerDay = Math.max(1, parseInt(config.maxPerDay, 10) || 12);
+    var defaultStart = timeToMin(config.startTime || '08:30');
+    var defaultEnd = timeToMin(config.endTime || '13:30');
+    var sectionOverrides = config.sectionOverrides || {};
+    var programId = config.programId || ('prog_' + Date.now());
+    var evalType = config.evalType || 't1';
+    var evalLabel = getEvalTypeMeta(evalType).label;
+
+    var dayBookings = {};   // date -> [{ start, end }]
+    var parentBusy = {};    // parentKey + '|' + date -> [{ start, end }]
     var scheduled = [];
     var unscheduled = [];
-    var seenChildIds = {};
-    var daySlots = {};     // date -> [{ startMin, endMin, parentKey, childId }]
-    var dayCounts = {};    // date -> count
 
-    // 1. الحفاظ على المواعيد المرسلة أو المؤكدة مسبقاً دون تعديلها
-    (existingMeetings || []).forEach(function (m) {
-      if (!m || !m.child_id) return;
-      var locked = (m.meeting_status === 'invite_sent' || m.meeting_status === 'delivered' || m.meeting_status === 'confirmed' || m.meeting_status === 'completed');
-      if (locked && !config.forceUnlockSent) {
-        seenChildIds[String(m.child_id)] = true;
-        scheduled.push(Object.assign({}, m, { locked: true }));
-        var dKey = m.date;
-        daySlots[dKey] = daySlots[dKey] || [];
-        daySlots[dKey].push({
-          startMin: timeToMin(m.start_time) || 0,
-          endMin: timeToMin(m.end_time) || 0,
-          parentKey: String(m.parent_key || m.parent_id || m.normalized_phone || m.child_id),
-          childId: String(m.child_id)
-        });
-        dayCounts[dKey] = (dayCounts[dKey] || 0) + 1;
+    function findSlotForChild(kid) {
+      var secId = String(kid.section_id);
+      var ov = sectionOverrides[secId] || {};
+      var winStart = ov.startTime ? timeToMin(ov.startTime) : defaultStart;
+      var winEnd = ov.endTime ? timeToMin(ov.endTime) : defaultEnd;
+      if (winEnd <= winStart) { winStart = defaultStart; winEnd = defaultEnd; }
+
+      var par = childToParent[String(kid.id)] || (kid.parent_id ? parentMap[String(kid.parent_id)] : null);
+      var rawPhone = (par && (par.phone || par.whatsapp_phone)) || kid.parent_phone || kid.phone || '';
+      var normPhone = normalizeDZPhone(rawPhone);
+      var parentKey = (par && (par.user_id || par.id)) ? String(par.user_id || par.id) : (normPhone || ('child_' + kid.id));
+
+      for (var dIdx = 0; dIdx < dates.length; dIdx++) {
+        var dt = dates[dIdx];
+        var bookings = dayBookings[dt] || [];
+        if (bookings.length >= maxPerDay) continue;
+
+        var pBusy = parentBusy[parentKey + '|' + dt] || [];
+        var cursor = winStart;
+        while (cursor + durationMin <= winEnd) {
+          var slotStart = cursor;
+          var slotEnd = cursor + durationMin;
+
+          // Check room/center slot collision (including break buffer)
+          var roomClash = false;
+          for (var b = 0; b < bookings.length; b++) {
+            if (intervalsOverlap(slotStart, slotEnd + breakMin, bookings[b].start, bookings[b].end + breakMin)) {
+              roomClash = true;
+              break;
+            }
+          }
+          if (!roomClash) {
+            // Check multi-child parent conflict (parent cannot be in two meetings overlapping or back-to-back without break)
+            var parClash = false;
+            for (var pb = 0; pb < pBusy.length; pb++) {
+              if (intervalsOverlap(slotStart, slotEnd + breakMin, pBusy[pb].start, pBusy[pb].end + breakMin)) {
+                parClash = true;
+                break;
+              }
+            }
+            if (!parClash) {
+              bookings.push({ start: slotStart, end: slotEnd });
+              dayBookings[dt] = bookings;
+              pBusy.push({ start: slotStart, end: slotEnd });
+              parentBusy[parentKey + '|' + dt] = pBusy;
+
+              var secObj = eligibleSecMap[secId] || {};
+              return {
+                id: 'appt_' + programId + '_' + kid.id,
+                program_id: programId,
+                child_id: kid.id,
+                child_name: kid.full_name || '—',
+                section_id: kid.section_id,
+                section_name: secObj.name || '—',
+                parent_id: (par && (par.user_id || par.id)) || kid.parent_id || null,
+                parent_name: (par && par.full_name) || kid.parent_name || 'ولي الأمر',
+                parent_phone: normPhone,
+                whatsapp_opt_in: par ? (par.whatsapp_opt_in !== false) : true,
+                eval_type: evalType,
+                eval_type_label: evalLabel,
+                meeting_date: dt,
+                start_time: minToTime(slotStart),
+                end_time: minToTime(slotEnd),
+                status: 'draft',
+                whatsapp_status: 'not_sent',
+                whatsapp_error: null,
+                idempotency_key: buildIdempotencyKey(programId, kid.id, evalType),
+                cancelled_at: null,
+                cancelled_by: null,
+                cancel_reason: null,
+                needs_parent_cancel_notice: false
+              };
+            }
+          }
+          cursor += (durationMin + breakMin);
+        }
       }
-    });
-
-    // 2. جدولة الأطفال والأولياء غير المرسلين
-    var dayIdx = 0;
-    var dayCursor = {}; // date -> next candidate startMin
-
-    function getDayStartMin(dObj) {
-      var custom = perDayStart[dObj.date] || perDayStart[String(dObj.weekday)];
-      var parsed = custom ? timeToMin(custom) : null;
-      return parsed !== null ? parsed : (defaultStart !== null ? defaultStart : 540);
+      return null;
     }
 
-    (entries || []).forEach(function (item) {
-      if (!item || !item.child_id) return;
-      var cid = String(item.child_id);
-      // منع تكرار الموعد للطفل نفسه ضمن البرنامج نفسه
-      if (seenChildIds[cid]) return;
-      seenChildIds[cid] = true;
-
-      var normPhone = normalizeDZPhone(item.phone || '');
-      var parentKey = String(item.parent_id || normPhone || ('child_' + cid));
-      var placed = false;
-
-      for (var dPos = 0; dPos < dates.length; dPos++) {
-        var dObj = dates[(dayIdx + dPos) % dates.length];
-        var dKey = dObj.date;
-        var countToday = dayCounts[dKey] || 0;
-        if (maxPerDay > 0 && countToday >= maxPerDay) continue;
-
-        var startMin = dayCursor[dKey] != null ? dayCursor[dKey] : getDayStartMin(dObj);
-        var endLimit = defaultEnd !== null ? defaultEnd : (16 * 60);
-        var occupied = daySlots[dKey] || [];
-
-        while (startMin + duration <= endLimit) {
-          var candEnd = startMin + duration;
-          // التحقق من عدم تداخل الموعد مع أي موعد آخر في القاعة أو مع موعد آخر لنفس الولي (أكثر من طفل)
-          var conflict = occupied.some(function (sl) {
-            return intervalsOverlap(startMin, candEnd, sl.startMin, sl.endMin);
-          });
-          if (!conflict) {
-            var startStr = minToTime(startMin);
-            var endStr = minToTime(candEnd);
-            var mtg = {
-              id: 'mtg_' + programId + '_' + cid,
-              program_id: programId,
-              child_id: cid,
-              child_name: item.child_name || '',
-              parent_id: item.parent_id || null,
-              parent_name: item.parent_name || ('ولي أمر ' + (item.child_name || '')),
-              parent_key: parentKey,
-              section_id: item.section_id || null,
-              section_name: item.section_name || '',
-              phone: item.phone || '',
-              normalized_phone: normPhone,
-              phone_valid: !!normPhone,
-              wa_consent: item.wa_consent !== false,
-              date: dKey,
-              day_label: dObj.dayLabel,
-              start_time: startStr,
-              end_time: endStr,
-              starts_at: dKey + 'T' + startStr + ':00+01:00',
-              ends_at: dKey + 'T' + endStr + ':00+01:00',
-              eval_type: evalMeta.key,
-              eval_label: evalMeta.label,
-              wa_var4: evalMeta.waVar4,
-              meeting_status: normPhone ? 'pending_invite' : 'scheduled',
-              wa_status: 'not_sent',
-              wa_message_id: '',
-              wa_error: normPhone ? '' : 'رقم الهاتف ناقص أو غير صالح',
-              idempotency_key: buildIdempotencyKey(programId, cid),
-              locked: false
-            };
-            scheduled.push(mtg);
-            daySlots[dKey] = occupied.concat([{ startMin: startMin, endMin: candEnd, parentKey: parentKey, childId: cid }]);
-            dayCounts[dKey] = countToday + 1;
-            dayCursor[dKey] = candEnd + breakMin;
-            placed = true;
-            break;
-          }
-          startMin += 5;
-        }
-        if (placed) break;
-      }
-
-      if (!placed) {
+    targetKids.forEach(function (kid) {
+      var slot = findSlotForChild(kid);
+      if (slot) {
+        scheduled.push(slot);
+      } else {
+        var secObj = eligibleSecMap[String(kid.section_id)] || {};
         unscheduled.push({
-          child_id: cid,
-          child_name: item.child_name || '',
-          parent_name: item.parent_name || '',
-          section_name: item.section_name || '',
-          phone: item.phone || '',
-          reason: dates.length ? 'تجاوز الوقت النهائي أو الحد اليومي للأيام المحددة' : 'لم يتم تحديد أيام صالحة ضمن الفترة'
+          child_id: kid.id,
+          child_name: kid.full_name || '—',
+          section_name: secObj.name || '—',
+          reason: dates.length === 0
+            ? 'لا توجد أيام استقبال صالحة ضمن نطاق التواريخ المحدد.'
+            : 'عدم توفر فترات زمنية كافية ضمن الحد اليومي وساعات الاستقبال المحددة.'
         });
       }
-    });
-
-    scheduled.sort(function (a, b) {
-      return (a.date + ' ' + a.start_time).localeCompare(b.date + ' ' + b.start_time);
     });
 
     return {
       programId: programId,
-      evalMeta: evalMeta,
       scheduled: scheduled,
       unscheduled: unscheduled,
-      dayCounts: dayCounts,
-      invalidPhoneCount: scheduled.filter(function (m) { return !m.phone_valid; }).length
+      summary: {
+        totalTarget: targetKids.length,
+        scheduledCount: scheduled.length,
+        unscheduledCount: unscheduled.length,
+        daysUsed: Object.keys(dayBookings).length
+      }
     };
   }
 
-  /* التحقق من عدم التداخل عند التعديل اليدوي لموعد فردي */
-  function validateManualEdit(allMeetings, targetId, newDate, newStart, newEnd) {
-    var sMin = timeToMin(newStart);
-    var eMin = timeToMin(newEnd);
-    if (sMin === null || eMin === null || eMin <= sMin) {
-      return { ok: false, error: 'وقت النهاية يجب أن يكون بعد وقت البداية.' };
+  /**
+   * Validates a manual date/time edit against active (non-cancelled) appointments
+   * Prevents room/center overlap and multi-child parent conflicts.
+   */
+  function validateManualEdit(allAppts, apptId, newDate, newStartTime, durationMin, breakMin) {
+    var target = null;
+    for (var i = 0; i < allAppts.length; i++) {
+      if (String(allAppts[i].id) === String(apptId)) { target = allAppts[i]; break; }
     }
-    for (var i = 0; i < allMeetings.length; i++) {
-      var m = allMeetings[i];
-      if (m.id === targetId || m.meeting_status === 'cancelled') continue;
-      if (m.date !== newDate) continue;
-      var ms = timeToMin(m.start_time), me = timeToMin(m.end_time);
-      if (ms !== null && me !== null && intervalsOverlap(sMin, eMin, ms, me)) {
-        return { ok: false, error: 'يوجد تداخل زمني مع موعد الطفل «' + m.child_name + '» (' + m.start_time + ' - ' + m.end_time + ').' };
+    if (!target) return { ok: false, error: 'الموعد غير موجود.' };
+    if (!newDate || !/^\d{4}-\d{2}-\d{2}$/.test(newDate)) return { ok: false, error: 'تاريخ الموعد غير صالح.' };
+    var ns = timeToMin(newStartTime);
+    var dur = Math.max(5, parseInt(durationMin, 10) || (timeToMin(target.end_time) - timeToMin(target.start_time)) || 20);
+    var brk = Math.max(0, parseInt(breakMin, 10) || 0);
+    var ne = ns + dur;
+
+    for (var j = 0; j < allAppts.length; j++) {
+      var other = allAppts[j];
+      if (String(other.id) === String(apptId) || other.status === 'cancelled') continue;
+      if (other.meeting_date !== newDate) continue;
+      var os = timeToMin(other.start_time);
+      var oe = timeToMin(other.end_time);
+      if (intervalsOverlap(ns, ne + brk, os, oe + brk)) {
+        var sameParent = (target.parent_id && other.parent_id && String(target.parent_id) === String(other.parent_id)) ||
+                         (target.parent_phone && other.parent_phone && target.parent_phone === other.parent_phone);
+        return {
+          ok: false,
+          error: sameParent
+            ? ('تعارض موعد لنفس الولي مع الطفل: ' + other.child_name + ' (' + other.start_time + ')')
+            : ('تعارض في التوقيت مع موعد الطفل: ' + other.child_name + ' (' + other.start_time + '–' + other.end_time + ')')
+        };
       }
     }
-    return { ok: true };
+    return { ok: true, start_time: minToTime(ns), end_time: minToTime(ne) };
   }
 
-  /* بناء حمولة قالب WhatsApp المعتمد dah_evaluation_meeting بدقة (4 متغيرات فقط — بدون رسالة حرة) */
-  function buildTemplatePayload(mtg) {
-    var evMeta = getEvalTypeMeta(mtg.eval_type);
-    var var1 = String(mtg.child_name || '').trim();
-    var var2 = formatDateDMY(mtg.date);
-    var var3 = String(mtg.start_time || '') + ' - ' + String(mtg.end_time || '');
-    var var4 = evMeta.waVar4;
+  /**
+   * Soft-cancel an appointment (never hard-deletes).
+   * Records reason, timestamp, actor, and flags warning if WhatsApp invite was already sent.
+   */
+  function cancelAppointment(appt, reason, actorName) {
+    if (!appt) return null;
+    var wasSent = ['sent', 'delivered', 'read'].indexOf(appt.whatsapp_status) >= 0;
+    appt.prev_status = appt.status !== 'cancelled' ? appt.status : (appt.prev_status || 'draft');
+    appt.status = 'cancelled';
+    appt.cancel_reason = String(reason || 'إلغاء إداري').trim();
+    appt.cancelled_at = new Date().toISOString();
+    appt.cancelled_by = actorName || 'الإدارة';
+    appt.needs_parent_cancel_notice = wasSent;
+    return appt;
+  }
+
+  function restoreAppointment(appt) {
+    if (!appt || appt.status !== 'cancelled') return appt;
+    appt.status = appt.prev_status && appt.prev_status !== 'cancelled' ? appt.prev_status : 'draft';
+    appt.needs_parent_cancel_notice = false;
+    return appt;
+  }
+
+  function cancelAllUnapproved(appts, reason, actorName) {
+    var count = 0;
+    (appts || []).forEach(function (a) {
+      if (a.status === 'draft') {
+        cancelAppointment(a, reason || 'إلغاء جماعي للمواعيد غير المعتمدة', actorName);
+        count++;
+      }
+    });
+    return count;
+  }
+
+  function approveAppointments(appts, ids) {
+    var idSet = {};
+    (ids || []).forEach(function (id) { idSet[String(id)] = true; });
+    var count = 0;
+    (appts || []).forEach(function (a) {
+      if (a.status === 'draft' && (!ids || idSet[String(a.id)])) {
+        a.status = 'approved';
+        count++;
+      }
+    });
+    return count;
+  }
+
+  /**
+   * Builds the official WhatsApp Cloud API payload for template "dah_evaluation_meeting"
+   * Strict 4 parameters:
+   *   {{1}} Child full name
+   *   {{2}} Meeting date (DD/MM/YYYY)
+   *   {{3}} Meeting time (HH:MM)
+   *   {{4}} Evaluation type label
+   */
+  function buildTemplatePayload(appt) {
+    if (!appt) throw new Error('بيانات الموعد غير متوفرة.');
+    if (appt.status === 'cancelled') throw new Error('لا يمكن إرسال دعوة لموعد ملغى.');
+    if (appt.status === 'draft') throw new Error('يجب اعتماد الموعد أولاً قبل إرسال دعوة WhatsApp.');
+    if (!appt.parent_phone) throw new Error('رقم هاتف الولي غير متوفر أو غير صالح.');
+    if (appt.whatsapp_opt_in === false) throw new Error('الولي غير موافق على استقبال رسائل WhatsApp.');
+
     return {
-      message_type: 'evaluation_meeting',
+      to: appt.parent_phone,
       template_name: TEMPLATE_NAME,
-      template_lang: TEMPLATE_LANG,
-      appointment_id: mtg.db_id || mtg.id,
-      program_id: mtg.program_id,
-      child_id: mtg.child_id,
-      child_name: var1,
-      parent_name: mtg.parent_name || '',
-      phone: mtg.phone || '',
-      to_phone: mtg.normalized_phone || '',
-      date: mtg.date,
-      time_range: var3,
-      evaluation_type: var4,
-      template_variables: [var1, var2, var3, var4],
-      idempotency_key: mtg.idempotency_key || buildIdempotencyKey(mtg.program_id, mtg.child_id),
-      message: 'دعوة لقاء تقييم للطفل ' + var1 + ' بتاريخ ' + var2 + ' الساعة ' + var3 + ' — ' + var4
+      language: 'ar',
+      idempotency_key: appt.idempotency_key || buildIdempotencyKey(appt.program_id, appt.child_id, appt.eval_type),
+      parameters: [
+        String(appt.child_name || ''),
+        formatDateDMY(appt.meeting_date),
+        String(appt.start_time || ''),
+        String(appt.eval_type_label || getEvalTypeMeta(appt.eval_type).label)
+      ]
     };
   }
 
-  /* معالجة تحديث حالة Webhook وتحديث حالة الموعد المقابل */
-  function applyWebhookStatus(meetings, wamid, waStatus, replyAction) {
-    var updated = false;
-    (meetings || []).forEach(function (m) {
-      if (wamid && m.wa_message_id === wamid) {
-        m.wa_status = waStatus;
-        if (waStatus === 'delivered' && (m.meeting_status === 'invite_sent' || m.meeting_status === 'pending_invite')) {
-          m.meeting_status = 'delivered';
-        } else if (waStatus === 'failed') {
-          m.wa_error = 'فشل التسليم من Meta Webhook';
+  /**
+   * Dispatches WhatsApp invites safely with duplicate prevention & retry on failed only.
+   */
+  async function dispatchInvites(appts, ids, sendFn) {
+    var idSet = {};
+    (ids || []).forEach(function (id) { idSet[String(id)] = true; });
+    var results = { sent: 0, skipped: 0, failed: 0, errors: [] };
+
+    for (var i = 0; i < (appts || []).length; i++) {
+      var a = appts[i];
+      if (ids && !idSet[String(a.id)]) continue;
+      if (a.status !== 'approved' && !(a.status === 'sent' && a.whatsapp_status === 'failed')) {
+        results.skipped++;
+        continue;
+      }
+      // Prevent duplicate send if already sent/delivered/read
+      if (['sent', 'delivered', 'read'].indexOf(a.whatsapp_status) >= 0) {
+        results.skipped++;
+        continue;
+      }
+      try {
+        var payload = buildTemplatePayload(a);
+        a.whatsapp_status = 'sending';
+        a.whatsapp_error = null;
+        var resp = await sendFn(payload, a);
+        if (resp && resp.ok === false) {
+          throw new Error(resp.error || 'فشل الإرسال عبر WhatsApp.');
         }
-        if (replyAction === 'confirm') m.meeting_status = 'confirmed';
-        else if (replyAction === 'reschedule') m.meeting_status = 'reschedule_requested';
-        updated = true;
+        a.whatsapp_status = 'sent';
+        a.status = 'sent';
+        a.sent_at = new Date().toISOString();
+        results.sent++;
+      } catch (err) {
+        a.whatsapp_status = 'failed';
+        a.whatsapp_error = (err && err.message) || 'خطأ في الإرسال';
+        results.failed++;
+        results.errors.push({ id: a.id, child_name: a.child_name, error: a.whatsapp_error });
+      }
+    }
+    return results;
+  }
+
+  function applyWebhookStatus(appts, keyOrId, newWaStatus, parentConfirmed) {
+    var updated = 0;
+    (appts || []).forEach(function (a) {
+      if (String(a.id) === String(keyOrId) || String(a.idempotency_key) === String(keyOrId)) {
+        if (WA_STATUS_META[newWaStatus]) a.whatsapp_status = newWaStatus;
+        if (parentConfirmed) a.status = 'confirmed';
+        updated++;
       }
     });
     return updated;
   }
 
-  /* تصفية مواعيد ولي الأمر بدقة (عزل تام لحسابات الأولياء) */
-  function filterParentAppointments(allMeetings, allowedChildIds) {
-    var set = {};
-    (allowedChildIds || []).forEach(function (id) { set[String(id)] = true; });
-    return (allMeetings || []).filter(function (m) {
-      return m && m.child_id && !!set[String(m.child_id)];
+  function computeDashboardStats(appts) {
+    var list = appts || [];
+    var s = {
+      total: list.length,
+      approved: 0,
+      notSent: 0,
+      sent: 0,
+      delivered: 0,
+      confirmed: 0,
+      cancelled: 0,
+      needsAttention: 0
+    };
+    list.forEach(function (a) {
+      if (a.status === 'cancelled') {
+        s.cancelled++;
+        if (a.needs_parent_cancel_notice) s.needsAttention++;
+        return;
+      }
+      if (a.status === 'approved' || a.status === 'sent' || a.status === 'confirmed') s.approved++;
+      if (a.whatsapp_status === 'not_sent') s.notSent++;
+      if (['sent', 'delivered', 'read'].indexOf(a.whatsapp_status) >= 0) s.sent++;
+      if (['delivered', 'read'].indexOf(a.whatsapp_status) >= 0) s.delivered++;
+      if (a.status === 'confirmed') s.confirmed++;
+      if (a.whatsapp_status === 'failed' || !a.parent_phone || a.whatsapp_opt_in === false) s.needsAttention++;
+    });
+    return s;
+  }
+
+  function filterAppointments(appts, filters) {
+    var f = filters || {};
+    var q = String(f.query || '').trim().toLowerCase();
+    return (appts || []).filter(function (a) {
+      if (f.sectionId && String(a.section_id) !== String(f.sectionId)) return false;
+      if (f.date && String(a.meeting_date) !== String(f.date)) return false;
+      if (f.evalType && String(a.eval_type) !== String(f.evalType)) return false;
+      if (f.status && String(a.status) !== String(f.status)) return false;
+      if (q) {
+        var hay = (String(a.child_name || '') + ' ' + String(a.parent_name || '') + ' ' + String(a.parent_phone || '')).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
     });
   }
 
-  /* =====================================================================
-     واجهة «برمجة مواعيد التقييم» داخل قسم المواعيد (secAppts)
-     ===================================================================== */
+  /**
+   * Mounts the redesigned Premium Glassmorphism Evaluation Appointments Scheduler UI inside `secAppts`.
+   */
   function mountSchedulerUI(container, ctx) {
-    var h = ctx.h, C = ctx.C, toast = ctx.toast, ask = ctx.ask;
-    var kids = ctx.kids || [], sections = ctx.sections || [], parents = ctx.parents || [], parentChildren = ctx.parentChildren || [];
-
-    // ربط كل طفل بولي أمره ورقم هاتفه
-    var parentById = {};
-    parents.forEach(function (p) { if (p && p.user_id) parentById[String(p.user_id)] = p; });
-    var parentLinkByChild = {};
-    parentChildren.forEach(function (pc) {
-      if (!pc || !pc.child_id || parentLinkByChild[String(pc.child_id)]) return;
-      var prof = parentById[String(pc.parent_id)];
-      if (prof && !prof.disabled) parentLinkByChild[String(pc.child_id)] = prof;
-    });
-
-    var secNameById = {};
-    sections.forEach(function (s) { secNameById[String(s.id)] = s.name; });
-
-    var todayIso = new Date().toISOString().slice(0, 10);
-    var nextWeekDate = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);
+    if (!container || !ctx || typeof ctx.h !== 'function') return;
+    var h = ctx.h;
+    var toast = ctx.toast || function () {};
+    var ask = ctx.ask || function () { return Promise.resolve(true); };
+    var eligibleSections = filterEligibleSections(ctx.sections || []);
 
     var state = {
-      programId: 'evp_' + todayIso.replace(/-/g, '') + '_' + Math.floor(Math.random() * 900 + 100),
-      evalType: 't1_diagnostic',
-      selectedSectionIds: sections.length ? [String(sections[0].id)] : [],
-      weekdays: [0, 1, 2, 3, 4],
-      startDate: todayIso,
-      endDate: nextWeekDate,
-      startTime: '09:00',
-      endTime: '13:00',
-      maxPerDay: 12,
+      activeTab: 'setup', // 'setup' | 'review' | 'dashboard'
+      evalType: 't1',
+      selectedSecIds: eligibleSections.map(function (s) { return String(s.id); }),
+      startDate: new Date().toISOString().slice(0, 10),
+      endDate: new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10),
+      daysOfWeek: [0, 1, 2, 3, 4],
+      startTime: '08:30',
+      endTime: '13:30',
       durationMin: 20,
       breakMin: 5,
-      perDayStart: {},
-      approved: false,
-      paused: false,
-      sending: false,
-      templateApproved: null,
-      meetings: [],
+      maxPerDay: 12,
+      sectionOverrides: {},
+      showOverrides: false,
+      appointments: [],
       unscheduled: [],
-      dayCounts: {},
-      logs: [],
-      filterSearch: '',
-      filterSection: '',
-      filterDay: ''
+      selectedIds: {},
+      filters: { query: '', sectionId: '', date: '', evalType: '', status: '' }
     };
 
-    var rootCard = h('div', { class: 'card dah-eval-sched-card', style: 'margin-bottom:16px; border:1.5px solid #2563EB; border-radius:14px; padding:16px; background:rgba(255,255,255,0.92);' });
-    var headerRow = h('div', { style: 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px; border-bottom:1px solid #DBEAFE; padding-bottom:10px;' },
-      h('div', null,
-        h('h2', { style: 'margin:0; color:#163B65; font-size:1.15rem; font-weight:900;', text: 'برمجة مواعيد التقييم وإرسال الدعوات عبر WhatsApp' }),
-        h('p', { class: 'muted small', style: 'margin:2px 0 0;', text: 'توزيع آلي للمواعيد الفردية حسب الأقسام والأيام وإرسال دعوات قالب dah_evaluation_meeting المعتمد.' })
-      ),
-      h('span', { class: 'badge ok', text: 'قالب: dah_evaluation_meeting' })
-    );
-    rootCard.appendChild(headerRow);
-
-    // 1. نموذج الإعدادات
-    var evalTypeSel = h('select', null, EVAL_TYPES.map(function (t) { return h('option', { value: t.key, text: t.label }); }));
-    evalTypeSel.value = state.evalType;
-    evalTypeSel.addEventListener('change', function () { state.evalType = evalTypeSel.value; state.approved = false; });
-
-    var startDateInp = h('input', { type: 'date', value: state.startDate });
-    startDateInp.addEventListener('change', function () { state.startDate = startDateInp.value; state.approved = false; renderPerDayStartOverrides(); });
-
-    var endDateInp = h('input', { type: 'date', value: state.endDate });
-    endDateInp.addEventListener('change', function () { state.endDate = endDateInp.value; state.approved = false; renderPerDayStartOverrides(); });
-
-    var startTimeInp = h('input', { type: 'time', value: state.startTime });
-    startTimeInp.addEventListener('change', function () { state.startTime = startTimeInp.value; state.approved = false; });
-
-    var endTimeInp = h('input', { type: 'time', value: state.endTime });
-    endTimeInp.addEventListener('change', function () { state.endTime = endTimeInp.value; state.approved = false; });
-
-    var maxDayInp = h('input', { type: 'number', min: 0, max: 100, value: String(state.maxPerDay), placeholder: '0 = بدون حد' });
-    maxDayInp.addEventListener('input', function () { state.maxPerDay = parseInt(maxDayInp.value, 10) || 0; state.approved = false; });
-
-    var durInp = h('input', { type: 'number', min: 5, max: 120, value: String(state.durationMin) });
-    durInp.addEventListener('input', function () { state.durationMin = parseInt(durInp.value, 10) || 20; state.approved = false; });
-
-    var brkInp = h('input', { type: 'number', min: 0, max: 60, value: String(state.breakMin) });
-    brkInp.addEventListener('input', function () { state.breakMin = parseInt(brkInp.value, 10) || 0; state.approved = false; });
-
-    // اختيار الأقسام (قسم واحد أو عدة أقسام)
-    var secChecksWrap = h('div', { style: 'display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;' });
-    sections.forEach(function (s) {
-      var sid = String(s.id);
-      var cb = h('input', { type: 'checkbox', checked: state.selectedSectionIds.indexOf(sid) >= 0 });
-      cb.addEventListener('change', function () {
-        if (cb.checked) { if (state.selectedSectionIds.indexOf(sid) < 0) state.selectedSectionIds.push(sid); }
-        else state.selectedSectionIds = state.selectedSectionIds.filter(function (x) { return x !== sid; });
-        state.approved = false;
-      });
-      secChecksWrap.appendChild(h('label', { style: 'display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border:1px solid #BFDBFE; border-radius:20px; background:#F8FAFC; font-size:12px; font-weight:700; cursor:pointer;' }, cb, h('span', { text: s.name })));
+    var wrapper = h('section', {
+      class: 'dah-eval-sched-root dah-glass-panel',
+      style: 'margin-top:22px; padding:20px; border-radius:20px; background:rgba(255,255,255,0.78); backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); border:1px solid rgba(147,197,253,0.55); box-shadow:0 14px 40px rgba(22,59,101,0.09); direction:rtl;'
     });
+    container.appendChild(wrapper);
 
-    // اختيار الأيام
-    var dayChecksWrap = h('div', { style: 'display:flex; flex-wrap:wrap; gap:6px; margin-top:4px;' });
-    DAY_LABELS.forEach(function (d) {
-      var cb = h('input', { type: 'checkbox', checked: state.weekdays.indexOf(d.idx) >= 0 });
-      cb.addEventListener('change', function () {
-        if (cb.checked) { if (state.weekdays.indexOf(d.idx) < 0) state.weekdays.push(d.idx); }
-        else state.weekdays = state.weekdays.filter(function (x) { return x !== d.idx; });
-        state.approved = false;
-        renderPerDayStartOverrides();
-      });
-      dayChecksWrap.appendChild(h('label', { style: 'display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border:1px solid #BFDBFE; border-radius:20px; background:#F8FAFC; font-size:12px; font-weight:700; cursor:pointer;' }, cb, h('span', { text: d.label })));
-    });
+    function renderAll() {
+      wrapper.innerHTML = '';
 
-    // تخصيص وقت بداية مختلف لكل يوم
-    var perDayWrap = h('div', { style: 'display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;' });
-    function renderPerDayStartOverrides() {
-      perDayWrap.textContent = '';
-      var matching = expandMatchingDates(state.startDate, state.endDate, state.weekdays).slice(0, 14);
-      matching.forEach(function (dObj) {
-        var inp = h('input', { type: 'time', value: state.perDayStart[dObj.date] || state.startTime, style: 'width:110px; padding:3px 6px; font-size:12px;' });
-        inp.addEventListener('change', function () { state.perDayStart[dObj.date] = inp.value; state.approved = false; });
-        perDayWrap.appendChild(h('div', { style: 'display:flex; flex-direction:column; gap:2px; padding:5px 8px; border:1px solid #CBD5E1; border-radius:8px; background:#FFFFFF; font-size:11.5px;' },
-          h('strong', { style: 'color:#163B65;', text: dObj.dayLabel + ' ' + formatDateDMY(dObj.date) }),
-          inp
-        ));
-      });
-    }
-    renderPerDayStartOverrides();
-
-    var configGrid = h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px; margin-bottom:10px;' },
-      h('label', { class: 'fld' }, h('span', { text: 'نوع التقييم:' }), evalTypeSel),
-      h('label', { class: 'fld' }, h('span', { text: 'تاريخ البداية:' }), startDateInp),
-      h('label', { class: 'fld' }, h('span', { text: 'تاريخ النهاية:' }), endDateInp),
-      h('label', { class: 'fld' }, h('span', { text: 'وقت بداية اللقاءات:' }), startTimeInp),
-      h('label', { class: 'fld' }, h('span', { text: 'وقت نهاية الاستقبال:' }), endTimeInp),
-      h('label', { class: 'fld' }, h('span', { text: 'الحد الأقصى يومياً (0 = مفتوح):' }), maxDayInp),
-      h('label', { class: 'fld' }, h('span', { text: 'مدة اللقاء (دقيقة):' }), durInp),
-      h('label', { class: 'fld' }, h('span', { text: 'الاستراحة بين اللقاءات (دقيقة):' }), brkInp)
-    );
-
-    rootCard.appendChild(configGrid);
-    rootCard.appendChild(h('div', { style: 'margin-bottom:10px;' }, h('strong', { style: 'font-size:12.5px; color:#163B65;', text: 'الأقسام المشمولة:' }), secChecksWrap));
-    rootCard.appendChild(h('div', { style: 'margin-bottom:10px;' }, h('strong', { style: 'font-size:12.5px; color:#163B65;', text: 'أيام الاستقبال:' }), dayChecksWrap));
-    rootCard.appendChild(h('details', { style: 'margin-bottom:12px; padding:8px 10px; border:1px dashed #93C5FD; border-radius:10px; background:#F8FAFC;' },
-      h('summary', { style: 'cursor:pointer; font-weight:800; color:#1D4ED8; font-size:12.5px;', text: 'تخصيص وقت بداية مختلف لكل يوم (اختياري)' }),
-      perDayWrap
-    ));
-
-    var previewHost = h('div');
-
-    async function runDistribution(isRedistribute) {
-      if (!state.selectedSectionIds.length) return toast('يرجى اختيار قسم واحد على الأقل.', 'bad');
-      var hasSent = state.meetings.some(function (m) { return m.meeting_status === 'invite_sent' || m.meeting_status === 'delivered' || m.meeting_status === 'confirmed'; });
-      if (isRedistribute && hasSent) {
-        var okKeep = await ask({ title: 'إعادة توزيع المواعيد غير المرسلة؟', msg: 'سيتم الحفاظ على المواعيد المرسلة والمؤكدة دون تغيير وإعادة توزيع البقية فقط.', ok: 'إعادة التوزيع' });
-        if (!okKeep) return;
-      }
-      var selSet = {};
-      state.selectedSectionIds.forEach(function (id) { selSet[String(id)] = true; });
-      var entries = kids.filter(function (k) {
-        return k && k.active !== false && selSet[String(k.section_id)];
-      }).map(function (k) {
-        var prof = parentLinkByChild[String(k.id)] || null;
-        return {
-          child_id: k.id,
-          child_name: k.full_name || '',
-          parent_id: prof ? prof.user_id : null,
-          parent_name: prof ? prof.full_name : ('ولي أمر ' + (k.full_name || '')),
-          section_id: k.section_id,
-          section_name: secNameById[String(k.section_id)] || k.section || '',
-          phone: (prof && prof.phone) || k.phone || '',
-          wa_consent: true
-        };
-      });
-
-      var res = distributeMeetings({
-        programId: state.programId,
-        evalType: state.evalType,
-        startDate: state.startDate,
-        endDate: state.endDate,
-        weekdays: state.weekdays,
-        startTime: state.startTime,
-        endTime: state.endTime,
-        maxPerDay: state.maxPerDay,
-        durationMin: state.durationMin,
-        breakMin: state.breakMin,
-        perDayStart: state.perDayStart
-      }, entries, isRedistribute ? state.meetings : []);
-
-      state.meetings = res.scheduled;
-      state.unscheduled = res.unscheduled;
-      state.dayCounts = res.dayCounts;
-      state.approved = false;
-      toast('تم توزيع ' + res.scheduled.length + ' موعداً بنجاح' + (res.unscheduled.length ? (' (غير مبرمج: ' + res.unscheduled.length + ')') : '') + '.', 'ok');
-      renderPreviewAndActions();
-    }
-
-    async function saveApprovedScheduleToSupabase() {
-      var saved = 0;
-      for (var i = 0; i < state.meetings.length; i++) {
-        var m = state.meetings[i];
-        if (m.meeting_status === 'cancelled') continue;
-        var metaJson = META_MARKER + JSON.stringify({
-          program_id: m.program_id,
-          eval_type: m.eval_type,
-          meeting_status: m.meeting_status,
-          wa_status: m.wa_status,
-          wa_message_id: m.wa_message_id,
-          parent_name: m.parent_name,
-          phone: m.phone,
-          section_name: m.section_name
-        });
-        var body = {
-          title: (m.eval_label + ' — ' + m.child_name).slice(0, 148),
-          starts_at: m.starts_at,
-          ends_at: m.ends_at,
-          location: 'المركز النفسي البيداغوجي دار الإحسان',
-          audience: 'child',
-          child_id: m.child_id,
-          status: m.meeting_status === 'cancelled' ? 'cancelled' : 'scheduled',
-          description: metaJson.slice(0, 1990),
-          idempotency_key: m.idempotency_key
-        };
-        try {
-          if (m.db_id) {
-            await C.rest('PATCH', '/appointments?id=eq.' + m.db_id, body);
-          } else {
-            var created = await C.rest('POST', '/appointments', body, 'return=representation');
-            if (Array.isArray(created) && created[0] && created[0].id) m.db_id = created[0].id;
-          }
-          saved++;
-        } catch (e) {}
-      }
-      state.approved = true;
-      toast('تم اعتماد جدول المواعيد وحفظ ' + saved + ' موعداً في قاعدة البيانات.', 'ok');
-      renderPreviewAndActions();
-    }
-
-    async function verifyTemplateApproved() {
-      try {
-        var diag = await C.fn('send-whatsapp', { action: 'diagnose' });
-        var list = (diag && Array.isArray(diag.templates)) ? diag.templates : [];
-        var found = list.filter(function (t) { return t && t.name === TEMPLATE_NAME; })[0];
-        if (!found) {
-          state.templateApproved = false;
-          return { ok: false, error: 'القالب ' + TEMPLATE_NAME + ' غير موجود في حساب Meta WhatsApp Business.' };
-        }
-        if (found.status !== 'APPROVED') {
-          state.templateApproved = false;
-          return { ok: false, error: 'القالب ' + TEMPLATE_NAME + ' غير معتمد بعد (الحالة الحالية: ' + found.status + '). لا يمكن الإرسال قبل الاعتماد.' };
-        }
-        state.templateApproved = true;
-        return { ok: true };
-      } catch (e) {
-        return { ok: false, error: 'تعذر التحقق من حالة القالب في Meta: ' + ((e && e.message) || 'خطأ اتصال') };
-      }
-    }
-
-    async function dispatchInvites(mode) {
-      if (!state.approved) return toast('يجب اعتماد الجدول أولاً قبل إرسال أي دعوة.', 'bad');
-      var tplCheck = await verifyTemplateApproved();
-      if (!tplCheck.ok) return toast(tplCheck.error, 'bad');
-
-      var targets = state.meetings.filter(function (m) {
-        if (m.meeting_status === 'cancelled' || !m.phone_valid || !m.wa_consent) return false;
-        if (mode === 'unsent') return m.wa_status === 'not_sent';
-        if (mode === 'failed') return m.wa_status === 'failed';
-        return m.wa_status !== 'sent' && m.wa_status !== 'delivered';
-      });
-      if (!targets.length) return toast('لا توجد مواعيد مؤهلة للإرسال وفق هذا الخيار.', 'ok');
-
-      state.sending = true;
-      state.paused = false;
-      renderPreviewAndActions();
-
-      var sentOk = 0, sentFail = 0;
-      for (var i = 0; i < targets.length; i++) {
-        if (state.paused) {
-          toast('تم إيقاف الإرسال مؤقتاً بعد معالجة ' + i + ' من ' + targets.length + '.', 'ok');
-          break;
-        }
-        var m = targets[i];
-        var payload = buildTemplatePayload(m);
-        try {
-          var resp = await C.fn('send-whatsapp', payload);
-          if (resp && resp.success) {
-            m.wa_status = 'sent';
-            m.wa_message_id = resp.wamid || '';
-            m.wa_error = '';
-            m.meeting_status = 'invite_sent';
-            sentOk++;
-          } else {
-            m.wa_status = 'failed';
-            m.wa_error = (resp && resp.error) || 'فشل الإرسال من Meta';
-            sentFail++;
-          }
-          state.logs.unshift({
-            appointment_id: m.db_id || m.id,
-            phone: m.normalized_phone,
-            template: TEMPLATE_NAME,
-            at: new Date().toISOString(),
-            status: m.wa_status,
-            wamid: m.wa_message_id,
-            error: m.wa_error
-          });
-        } catch (err) {
-          m.wa_status = 'failed';
-          m.wa_error = (err && err.message) || 'خطأ شبكة';
-          sentFail++;
-        }
-        renderPreviewAndActions();
-        // إرسال متدرج مراعاة لحدود WhatsApp Cloud API
-        await new Promise(function (r) { setTimeout(r, 900); });
-      }
-      state.sending = false;
-      toast('اكتمل الإرسال المتدرج — نجح: ' + sentOk + ' | فشل: ' + sentFail, sentFail ? 'bad' : 'ok');
-      renderPreviewAndActions();
-    }
-
-    var topActionBtns = h('div', { style: 'display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;' },
-      h('button', { type: 'button', class: 'btn primary', text: 'توليد التوزيع الآلي للمواعيد', onclick: function () { runDistribution(false); } }),
-      h('button', { type: 'button', class: 'btn light', text: 'إعادة توزيع غير المرسلة', onclick: function () { runDistribution(true); } })
-    );
-    rootCard.appendChild(topActionBtns);
-
-    function renderPreviewAndActions() {
-      previewHost.textContent = '';
-      if (!state.meetings.length && !state.unscheduled.length) return;
-
-      var invalidCount = state.meetings.filter(function (m) { return !m.phone_valid; }).length;
-      var daySummaryTxt = Object.keys(state.dayCounts).sort().map(function (dk) {
-        return formatDateDMY(dk) + ': ' + state.dayCounts[dk];
-      }).join(' | ');
-
-      previewHost.appendChild(h('div', { style: 'display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; padding:10px 12px; background:#EFF6FF; border:1px solid #93C5FD; border-radius:10px; margin-bottom:10px; font-size:12.5px;' },
+      // Top Header + 3 Clean Step Tabs
+      var header = h('div', { style: 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:18px; padding-bottom:14px; border-bottom:1px solid rgba(203,213,225,0.65);' },
         h('div', null,
-          h('strong', { style: 'color:#163B65;', text: 'إجمالي المواعيد: ' + state.meetings.length }),
-          h('span', { style: 'margin-right:10px; color:#334155;', text: 'غير مبرمج: ' + state.unscheduled.length }),
-          invalidCount ? h('span', { style: 'margin-right:10px; color:#B91C1C; font-weight:800;', text: '⚠ أرقام ناقصة/غير صالحة: ' + invalidCount }) : null,
-          daySummaryTxt ? h('div', { class: 'muted small', style: 'margin-top:3px;', text: 'توزيع الأيام: ' + daySummaryTxt }) : null
+          h('h2', { style: 'margin:0; font-size:18px; font-weight:900; color:#163B65;', text: 'نظام برمجة مواعيد التقييم ودعوات WhatsApp' }),
+          h('p', { style: 'margin:4px 0 0; font-size:12.5px; color:#475569;', text: 'إنشاء وتوزيع ذكي للمواعيد الفردية مع استبعاد البستنة والتمهين تلقائيًا، ومراجعة كاملة قبل الاعتماد والإرسال.' })
         ),
-        h('div', { style: 'display:flex; gap:6px; flex-wrap:wrap;' },
-          h('button', { type: 'button', class: 'btn ' + (state.approved ? 'ok' : 'gold'), text: state.approved ? '✓ الجدول معتمد' : 'اعتماد الجدول وحفظه', onclick: saveApprovedScheduleToSupabase })
+        h('div', { style: 'display:flex; gap:6px; flex-wrap:wrap; background:rgba(226,232,240,0.55); padding:4px; border-radius:13px;' },
+          [
+            { id: 'setup', label: '1. إعداد البرنامج' },
+            { id: 'review', label: '2. المراجعة والاعتماد (' + state.appointments.length + ')' },
+            { id: 'dashboard', label: '3. لوحة المتابعة' }
+          ].map(function (tb) {
+            var active = state.activeTab === tb.id;
+            return h('button', {
+              type: 'button',
+              style: 'padding:8px 14px; border-radius:10px; border:none; font-size:12.5px; font-weight:800; cursor:pointer; transition:all .2s ease; ' +
+                     (active ? 'background:linear-gradient(135deg,#163B65,#2563EB); color:#FFFFFF; box-shadow:0 4px 12px rgba(37,99,235,0.22);' : 'background:transparent; color:#334155;'),
+              text: tb.label,
+              onclick: function () { state.activeTab = tb.id; renderAll(); }
+            });
+          })
         )
+      );
+      wrapper.appendChild(header);
+
+      if (state.activeTab === 'setup') renderSetupTab();
+      else if (state.activeTab === 'review') renderReviewTab();
+      else renderDashboardTab();
+    }
+
+    function renderSetupTab() {
+      var grid = h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); gap:14px;' });
+
+      // Evaluation Type
+      var evSel = h('select', { style: 'width:100%; padding:10px 12px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF; font-family:inherit; font-size:13px;' });
+      EVAL_TYPES.forEach(function (et) {
+        var o = h('option', { value: et.key, text: et.label });
+        if (et.key === state.evalType) o.selected = true;
+        evSel.appendChild(o);
+      });
+      evSel.onchange = function () { state.evalType = evSel.value; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: '1. نوع التقييم *' }),
+        evSel
       ));
 
-      // شريط أزرار إدارة الإرسال
-      var sendBar = h('div', { style: 'display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;' },
-        h('button', { type: 'button', class: 'btn small light', text: 'معاينة الرسائل', onclick: function () {
-          var sample = state.meetings[0];
-          if (!sample) return;
-          var pl = buildTemplatePayload(sample);
-          toast('قالب ' + pl.template_name + ' — ' + pl.message, 'ok');
-        } }),
-        h('button', { type: 'button', class: 'btn small light', text: 'إرسال تجريبي', onclick: async function () {
-          var testPh = window.prompt('أدخل رقم الهاتف الجزائري للإرسال التجريبي (مثال: 0550123456):', '');
-          var norm = normalizeDZPhone(testPh);
-          if (!norm) return toast('رقم الهاتف التجريبي غير صالح.', 'bad');
-          var chk = await verifyTemplateApproved();
-          if (!chk.ok) return toast(chk.error, 'bad');
-          var sample = state.meetings[0] || { child_name: 'طفل تجريبي', date: state.startDate, start_time: state.startTime, end_time: state.endTime, eval_type: state.evalType, program_id: state.programId, child_id: 'test' };
-          var pl = buildTemplatePayload(Object.assign({}, sample, { phone: testPh, normalized_phone: norm, idempotency_key: 'test_' + Date.now() }));
-          try {
-            var r = await C.fn('send-whatsapp', pl);
-            toast(r && r.success ? 'تم الإرسال التجريبي بنجاح (wamid: ' + (r.wamid || '—') + ')' : ('فشل التجريبي: ' + ((r && r.error) || 'خطأ')), r && r.success ? 'ok' : 'bad');
-          } catch (e) { toast('تعذر الإرسال التجريبي: ' + e.message, 'bad'); }
-        } }),
-        h('button', { type: 'button', class: 'btn small primary', disabled: !state.approved || state.sending, text: 'إرسال الدعوات لجميع المواعيد المعتمدة', onclick: function () { dispatchInvites('all'); } }),
-        h('button', { type: 'button', class: 'btn small gold', disabled: !state.approved || state.sending, text: 'إرسال غير المرسلة فقط', onclick: function () { dispatchInvites('unsent'); } }),
-        h('button', { type: 'button', class: 'btn small light', disabled: !state.approved || state.sending, text: 'إعادة محاولة الفاشل', onclick: function () { dispatchInvites('failed'); } }),
-        state.sending ? h('button', { type: 'button', class: 'btn small danger', text: 'إيقاف الإرسال مؤقتاً', onclick: function () { state.paused = true; } }) : null
+      // Dates
+      var sdIn = h('input', { type: 'date', value: state.startDate, style: 'width:100%; box-sizing:border-box; padding:9px 11px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      sdIn.onchange = function () { state.startDate = sdIn.value; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: '3. تاريخ بداية البرنامج *' }),
+        sdIn
+      ));
+
+      var edIn = h('input', { type: 'date', value: state.endDate, style: 'width:100%; box-sizing:border-box; padding:9px 11px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      edIn.onchange = function () { state.endDate = edIn.value; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: 'تاريخ نهاية البرنامج *' }),
+        edIn
+      ));
+
+      // Times & Durations
+      var stIn = h('input', { type: 'time', value: state.startTime, style: 'width:100%; box-sizing:border-box; padding:9px 11px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      stIn.onchange = function () { state.startTime = stIn.value; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: '5. بداية الاستقبال اليومي' }),
+        stIn
+      ));
+
+      var etIn = h('input', { type: 'time', value: state.endTime, style: 'width:100%; box-sizing:border-box; padding:9px 11px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      etIn.onchange = function () { state.endTime = etIn.value; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: 'نهاية الاستقبال اليومي' }),
+        etIn
+      ));
+
+      var durIn = h('input', { type: 'number', min: '5', max: '120', value: String(state.durationMin), style: 'width:100%; box-sizing:border-box; padding:9px 11px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      durIn.onchange = function () { state.durationMin = parseInt(durIn.value, 10) || 20; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: '6. مدة اللقاء (بالدقائق)' }),
+        durIn
+      ));
+
+      var brkIn = h('input', { type: 'number', min: '0', max: '60', value: String(state.breakMin), style: 'width:100%; box-sizing:border-box; padding:9px 11px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      brkIn.onchange = function () { state.breakMin = parseInt(brkIn.value, 10) || 0; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: '7. مدة الاستراحة بين اللقاءات (دقيقة)' }),
+        brkIn
+      ));
+
+      var maxIn = h('input', { type: 'number', min: '1', max: '60', value: String(state.maxPerDay), style: 'width:100%; box-sizing:border-box; padding:9px 11px; border-radius:11px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      maxIn.onchange = function () { state.maxPerDay = parseInt(maxIn.value, 10) || 12; };
+      grid.appendChild(h('div', null,
+        h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:5px;', text: '8. العدد الأقصى للأولياء يوميًا' }),
+        maxIn
+      ));
+
+      wrapper.appendChild(grid);
+
+      // Days of Week
+      var daysBox = h('div', { style: 'margin-top:14px; padding:12px; border-radius:13px; background:rgba(248,250,252,0.85); border:1px solid #CBD5E1;' },
+        h('div', { style: 'font-size:12.5px; font-weight:800; color:#163B65; margin-bottom:8px;', text: '4. أيام الاستقبال *' })
       );
-      previewHost.appendChild(sendBar);
-
-      // بحث وتصفية حسب القسم واليوم
-      var searchInp = h('input', { type: 'search', placeholder: 'بحث باسم الطفل أو الولي...', value: state.filterSearch, style: 'max-width:220px;' });
-      searchInp.addEventListener('input', function () { state.filterSearch = searchInp.value; renderPreviewAndActions(); });
-      var secFilt = h('select', { style: 'max-width:180px;' }, h('option', { value: '', text: 'كل الأقسام' }), sections.map(function (s) { return h('option', { value: s.name, text: s.name }); }));
-      secFilt.value = state.filterSection;
-      secFilt.addEventListener('change', function () { state.filterSection = secFilt.value; renderPreviewAndActions(); });
-      var dayFilt = h('select', { style: 'max-width:160px;' }, h('option', { value: '', text: 'كل الأيام' }), Object.keys(state.dayCounts).sort().map(function (dk) { return h('option', { value: dk, text: formatDateDMY(dk) }); }));
-      dayFilt.value = state.filterDay;
-      dayFilt.addEventListener('change', function () { state.filterDay = dayFilt.value; renderPreviewAndActions(); });
-      previewHost.appendChild(h('div', { style: 'display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;' }, searchInp, secFilt, dayFilt));
-
-      var visible = state.meetings.filter(function (m) {
-        var q = state.filterSearch.trim().toLowerCase();
-        if (q && (m.child_name + ' ' + m.parent_name + ' ' + m.phone).toLowerCase().indexOf(q) < 0) return false;
-        if (state.filterSection && m.section_name !== state.filterSection) return false;
-        if (state.filterDay && m.date !== state.filterDay) return false;
-        return true;
-      });
-
-      var tbody = h('tbody');
-      visible.forEach(function (m) {
-        var stSel = h('select', { style: 'font-size:11.5px; padding:3px 6px;' },
-          MEETING_STATUSES.map(function (st) { return h('option', { value: st.key, text: st.label }); })
-        );
-        stSel.value = m.meeting_status;
-        stSel.addEventListener('change', function () {
-          m.meeting_status = stSel.value;
-          toast('تم تحديث حالة الموعد إلى: ' + getStatusMeta(m.meeting_status).label, 'ok');
+      var daysRow = h('div', { style: 'display:flex; flex-wrap:wrap; gap:8px;' });
+      DAYS_AR.forEach(function (d) {
+        var on = state.daysOfWeek.indexOf(d.dow) >= 0;
+        var chip = h('label', {
+          style: 'display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:10px; cursor:pointer; font-size:12.5px; font-weight:700; border:1.5px solid ' + (on ? '#2563EB' : '#CBD5E1') + '; background:' + (on ? '#DBEAFE' : '#FFF') + '; color:' + (on ? '#1E3A8A' : '#334155') + ';'
         });
+        var cb = h('input', { type: 'checkbox' });
+        cb.checked = on;
+        cb.onchange = function () {
+          if (cb.checked) { if (state.daysOfWeek.indexOf(d.dow) < 0) state.daysOfWeek.push(d.dow); }
+          else { state.daysOfWeek = state.daysOfWeek.filter(function (x) { return x !== d.dow; }); }
+          renderAll();
+        };
+        chip.appendChild(cb);
+        chip.appendChild(h('span', { text: d.label }));
+        daysRow.appendChild(chip);
+      });
+      daysBox.appendChild(daysRow);
+      wrapper.appendChild(daysBox);
 
-        tbody.appendChild(h('tr', { style: !m.phone_valid ? 'background:#FEF2F2;' : '' },
-          h('td', { style: 'font-weight:800;', text: m.child_name }),
-          h('td', { text: m.parent_name }),
-          h('td', { text: m.section_name }),
-          h('td', { dir: 'ltr', style: 'color:' + (m.phone_valid ? '#0F2942' : '#B91C1C') + '; font-weight:700;', text: m.phone || 'ناقص ⚠' }),
-          h('td', { text: m.day_label + ' ' + formatDateDMY(m.date) }),
-          h('td', { dir: 'ltr', style: 'font-weight:800; color:#163B65;', text: m.start_time + ' - ' + m.end_time }),
-          h('td', null, stSel),
-          h('td', null,
-            h('div', { style: 'display:flex; gap:4px; flex-wrap:wrap;' },
-              h('button', { type: 'button', class: 'btn small light', text: 'تعديل/نقل', onclick: function () {
-                var nd = window.prompt('التاريخ الجديد (YYYY-MM-DD):', m.date);
-                if (!nd) return;
-                var ns = window.prompt('وقت البداية (HH:MM):', m.start_time);
-                var ne = window.prompt('وقت النهاية (HH:MM):', m.end_time);
-                if (!ns || !ne) return;
-                var chk = validateManualEdit(state.meetings, m.id, nd, ns, ne);
-                if (!chk.ok) return toast(chk.error, 'bad');
-                m.date = nd; m.start_time = ns; m.end_time = ne;
-                m.starts_at = nd + 'T' + ns + ':00+01:00';
-                m.ends_at = nd + 'T' + ne + ':00+01:00';
-                renderPreviewAndActions();
-                toast('تم تعديل الموعد بنجاح.', 'ok');
-              } }),
-              h('button', { type: 'button', class: 'btn small danger', text: 'إلغاء', onclick: function () {
-                m.meeting_status = 'cancelled';
-                renderPreviewAndActions();
-              } })
+      // Target Sections (excluding البستنة & التمهين)
+      var secBox = h('div', { style: 'margin-top:14px; padding:12px; border-radius:13px; background:rgba(248,250,252,0.85); border:1px solid #CBD5E1;' });
+      secBox.appendChild(h('div', { style: 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:8px;' },
+        h('span', { style: 'font-size:12.5px; font-weight:800; color:#163B65;', text: '2. الأقسام المستهدفة (مع استبعاد البستنة والتمهين تلقائيًا) *' }),
+        h('div', { style: 'display:flex; gap:6px;' },
+          h('button', { type: 'button', style: 'padding:4px 10px; border-radius:8px; border:1px solid #93C5FD; background:#EFF6FF; color:#1E40AF; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'تحديد الكل', onclick: function () { state.selectedSecIds = eligibleSections.map(function (s) { return String(s.id); }); renderAll(); } }),
+          h('button', { type: 'button', style: 'padding:4px 10px; border-radius:8px; border:1px solid #CBD5E1; background:#FFF; color:#475569; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'إلغاء الكل', onclick: function () { state.selectedSecIds = []; renderAll(); } })
+        )
+      ));
+      var secChips = h('div', { style: 'display:flex; flex-wrap:wrap; gap:8px;' });
+      eligibleSections.forEach(function (sec) {
+        var sid = String(sec.id);
+        var on = state.selectedSecIds.indexOf(sid) >= 0;
+        var chip = h('label', {
+          style: 'display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:10px; cursor:pointer; font-size:12.5px; font-weight:700; border:1.5px solid ' + (on ? '#2563EB' : '#CBD5E1') + '; background:' + (on ? '#DBEAFE' : '#FFF') + '; color:' + (on ? '#1E3A8A' : '#334155') + ';'
+        });
+        var cb = h('input', { type: 'checkbox' });
+        cb.checked = on;
+        cb.onchange = function () {
+          if (cb.checked) { if (state.selectedSecIds.indexOf(sid) < 0) state.selectedSecIds.push(sid); }
+          else { state.selectedSecIds = state.selectedSecIds.filter(function (x) { return x !== sid; }); }
+          renderAll();
+        };
+        chip.appendChild(cb);
+        chip.appendChild(h('span', { text: sec.name }));
+        secChips.appendChild(chip);
+      });
+      secBox.appendChild(secChips);
+
+      // Optional Per-Section Custom Times
+      var ovToggle = h('button', {
+        type: 'button',
+        style: 'margin-top:10px; background:transparent; border:none; color:#2563EB; font-size:12px; font-weight:800; cursor:pointer; padding:0;',
+        text: state.showOverrides ? '▾ إخفاء تخصيص أوقات الأقسام' : '▸ 9. تخصيص أوقات مختلفة لكل قسم (اختياري)',
+        onclick: function () { state.showOverrides = !state.showOverrides; renderAll(); }
+      });
+      secBox.appendChild(ovToggle);
+      if (state.showOverrides) {
+        var ovList = h('div', { style: 'margin-top:10px; display:grid; gap:8px;' });
+        eligibleSections.filter(function (s) { return state.selectedSecIds.indexOf(String(s.id)) >= 0; }).forEach(function (sec) {
+          var sid = String(sec.id);
+          var curOv = state.sectionOverrides[sid] || { startTime: '', endTime: '' };
+          var s1 = h('input', { type: 'time', value: curOv.startTime || '', style: 'padding:6px 8px; border-radius:8px; border:1px solid #CBD5E1;' });
+          var s2 = h('input', { type: 'time', value: curOv.endTime || '', style: 'padding:6px 8px; border-radius:8px; border:1px solid #CBD5E1;' });
+          s1.onchange = function () { state.sectionOverrides[sid] = { startTime: s1.value, endTime: s2.value }; };
+          s2.onchange = function () { state.sectionOverrides[sid] = { startTime: s1.value, endTime: s2.value }; };
+          ovList.appendChild(h('div', { style: 'display:flex; align-items:center; gap:8px; flex-wrap:wrap; background:#FFF; padding:8px 10px; border-radius:10px; border:1px solid #E2E8F0;' },
+            h('strong', { style: 'min-width:140px; font-size:12.5px; color:#163B65;', text: sec.name }),
+            h('span', { style: 'font-size:12px; color:#64748B;', text: 'من:' }), s1,
+            h('span', { style: 'font-size:12px; color:#64748B;', text: 'إلى:' }), s2
+          ));
+        });
+        secBox.appendChild(ovList);
+      }
+      wrapper.appendChild(secBox);
+
+      // Action Button: Auto-Distribute
+      wrapper.appendChild(h('div', { style: 'margin-top:16px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;' },
+        h('button', {
+          type: 'button',
+          style: 'background:linear-gradient(135deg,#163B65,#2563EB); color:#FFF; border:none; padding:12px 22px; border-radius:12px; font-size:14px; font-weight:900; cursor:pointer; box-shadow:0 8px 20px rgba(37,99,235,0.24);',
+          text: 'إنشاء المواعيد تلقائيًا (معاينة قبل الاعتماد)',
+          onclick: function () {
+            if (!state.selectedSecIds.length) { toast('يرجى اختيار قسم واحد على الأقل.', 'err'); return; }
+            var out = distributeMeetings({
+              evalType: state.evalType,
+              sectionIds: state.selectedSecIds,
+              startDate: state.startDate,
+              endDate: state.endDate,
+              daysOfWeek: state.daysOfWeek,
+              startTime: state.startTime,
+              endTime: state.endTime,
+              durationMin: state.durationMin,
+              breakMin: state.breakMin,
+              maxPerDay: state.maxPerDay,
+              sectionOverrides: state.sectionOverrides
+            }, ctx.kids || [], ctx.sections || [], ctx.parents || [], ctx.parentChildren || []);
+            state.appointments = out.scheduled;
+            state.unscheduled = out.unscheduled;
+            state.selectedIds = {};
+            state.activeTab = 'review';
+            toast('تم توزيع ' + out.scheduled.length + ' موعد للمراجعة (لم يُرسل أي إشعار بعد).', 'ok');
+            renderAll();
+          }
+        }),
+        h('span', { style: 'font-size:12px; color:#64748B;', text: 'لن يتم إرسال أي رسائل WhatsApp تلقائيًا قبل المراجعة والاعتماد اليدوي.' })
+      ));
+    }
+
+    function renderReviewTab() {
+      // Unscheduled overflow alert
+      if (state.unscheduled.length) {
+        var uBox = h('div', { style: 'margin-bottom:14px; padding:12px 14px; border-radius:13px; background:#FFFBEB; border:1.5px solid #FCD34D; color:#92400E;' },
+          h('div', { style: 'font-weight:900; font-size:13.5px; margin-bottom:6px;', text: 'أطفال لم يحصلوا على موعد لعدم كفاية الفترات (' + state.unscheduled.length + '):' })
+        );
+        state.unscheduled.forEach(function (u) {
+          uBox.appendChild(h('div', { style: 'font-size:12.5px; margin-top:3px;', text: '• ' + u.child_name + ' (' + u.section_name + ') — ' + u.reason }));
+        });
+        wrapper.appendChild(uBox);
+      }
+
+      // Warning banner if any cancelled appointment already had WhatsApp sent
+      var sentCancelled = state.appointments.filter(function (a) { return a.status === 'cancelled' && a.needs_parent_cancel_notice; });
+      if (sentCancelled.length) {
+        wrapper.appendChild(h('div', { style: 'margin-bottom:14px; padding:12px 14px; border-radius:13px; background:#FEF2F2; border:1.5px solid #FCA5A5; color:#991B1B; font-size:12.5px; font-weight:700;' },
+          h('div', { text: 'تنبيه هام: يوجد ' + sentCancelled.length + ' موعد ملغى سبق إرسال دعوة WhatsApp بشأنه — يرجى إبلاغ الأولياء المعنيين بالإلغاء عبر إشعار منفصل.' })
+        ));
+      }
+
+      // Bulk Action Toolbar
+      var selKeys = Object.keys(state.selectedIds).filter(function (id) { return state.selectedIds[id]; });
+      var toolbar = h('div', { style: 'display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; padding:10px 12px; border-radius:13px; background:rgba(241,245,249,0.85); border:1px solid #CBD5E1; align-items:center;' },
+        h('button', {
+          type: 'button',
+          style: 'padding:8px 14px; border-radius:10px; border:none; background:#163B65; color:#FFF; font-size:12.5px; font-weight:800; cursor:pointer;',
+          text: selKeys.length ? ('اعتماد المحدد (' + selKeys.length + ')') : 'اعتماد جميع المواعيد غير المعتمدة',
+          onclick: function () {
+            var n = approveAppointments(state.appointments, selKeys.length ? selKeys : null);
+            toast('تم اعتماد ' + n + ' موعد.', 'ok');
+            renderAll();
+          }
+        }),
+        h('button', {
+          type: 'button',
+          style: 'padding:8px 14px; border-radius:10px; border:none; background:#2563EB; color:#FFF; font-size:12.5px; font-weight:800; cursor:pointer;',
+          text: 'إرسال عبر WhatsApp للمعتمدة' + (selKeys.length ? (' (' + selKeys.length + ')') : ''),
+          onclick: async function () {
+            var ok = await ask({ title: 'تأكيد إرسال دعوات WhatsApp', msg: 'سيتم إرسال قالب dah_evaluation_meeting للمواعيد المعتمدة فقط دون تكرار. هل تتابع؟', ok: 'إرسال الآن' });
+            if (!ok) return;
+            var res = await dispatchInvites(state.appointments, selKeys.length ? selKeys : null, async function (payload) {
+              if (ctx.C && typeof ctx.C.sendWhatsAppEval === 'function') return await ctx.C.sendWhatsAppEval(payload);
+              return { ok: false, error: 'يتطلب تفعيل دالة send-whatsapp لدعم قالب dah_evaluation_meeting بعد موافقتك.' };
+            });
+            toast('تم الإرسال: ' + res.sent + ' | فشل: ' + res.failed + ' | تم التخطي: ' + res.skipped, res.failed ? 'err' : 'ok');
+            renderAll();
+          }
+        }),
+        selKeys.length ? h('button', {
+          type: 'button',
+          style: 'padding:8px 12px; border-radius:10px; border:1px solid #FCA5A5; background:#FEF2F2; color:#991B1B; font-size:12px; font-weight:800; cursor:pointer;',
+          text: 'إلغاء المحدد (' + selKeys.length + ')',
+          onclick: async function () {
+            var ok = await ask({ title: 'إلغاء المواعيد المحددة؟', msg: 'سيتم حفظ سجل الإلغاء دون حذف البيانات نهائيًا.', ok: 'تأكيد الإلغاء', danger: true });
+            if (!ok) return;
+            state.appointments.forEach(function (a) { if (state.selectedIds[a.id]) cancelAppointment(a, 'إلغاء جماعي محدد', 'الإدارة'); });
+            state.selectedIds = {};
+            renderAll();
+          }
+        }) : null,
+        h('button', {
+          type: 'button',
+          style: 'padding:8px 12px; border-radius:10px; border:1px solid #FCA5A5; background:#FFF; color:#991B1B; font-size:12px; font-weight:800; cursor:pointer;',
+          text: 'إلغاء جميع غير المعتمدة',
+          onclick: async function () {
+            var ok = await ask({ title: 'إلغاء جميع المواعيد غير المعتمدة؟', msg: 'سيتم تحويل كل المواعيد في حالة مسودة إلى ملغاة مع إمكانية استعادتها لاحقًا.', ok: 'تأكيد', danger: true });
+            if (!ok) return;
+            var c = cancelAllUnapproved(state.appointments, 'إلغاء جميع المواعيد غير المعتمدة', 'الإدارة');
+            toast('تم إلغاء ' + c + ' موعد غير معتمد.', 'ok');
+            renderAll();
+          }
+        }),
+        h('button', {
+          type: 'button',
+          style: 'padding:8px 12px; border-radius:10px; border:1px solid #CBD5E1; background:#FFF; color:#334155; font-size:12px; font-weight:700; cursor:pointer;',
+          text: 'تعديل الإعدادات وإعادة التوزيع',
+          onclick: function () { state.activeTab = 'setup'; renderAll(); }
+        })
+      );
+      wrapper.appendChild(toolbar);
+
+      if (!state.appointments.length) {
+        wrapper.appendChild(h('p', { style: 'text-align:center; color:#64748B; padding:24px;', text: 'لم يتم إنشاء مواعيد بعد. انتقل إلى «إعداد البرنامج» واضغط على «إنشاء المواعيد تلقائيًا».' }));
+        return;
+      }
+
+      // Responsive Glass Cards List (mobile-friendly & uncluttered)
+      var listWrap = h('div', { style: 'display:grid; gap:10px;' });
+      state.appointments.forEach(function (a) {
+        var stM = getStatusMeta(a.status);
+        var waM = getWaStatusMeta(a.whatsapp_status);
+        var cb = h('input', { type: 'checkbox' });
+        cb.checked = !!state.selectedIds[a.id];
+        cb.onchange = function () { state.selectedIds[a.id] = cb.checked; renderAll(); };
+
+        var card = h('div', {
+          style: 'padding:13px 15px; border-radius:14px; background:' + (a.status === 'cancelled' ? 'rgba(254,242,242,0.75)' : 'rgba(255,255,255,0.92)') + '; border:1px solid ' + stM.border + '; box-shadow:0 4px 14px rgba(15,35,66,0.05); display:flex; flex-direction:column; gap:8px;'
+        },
+          h('div', { style: 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;' },
+            h('div', { style: 'display:flex; align-items:center; gap:9px;' },
+              cb,
+              h('div', null,
+                h('strong', { style: 'font-size:14px; color:#163B65;', text: a.child_name }),
+                h('div', { style: 'font-size:12px; color:#475569;', text: 'الولي: ' + a.parent_name + ' • القسم: ' + a.section_name + ' • الهاتف: ' + (a.parent_phone || 'غير مسجل') })
+              )
+            ),
+            h('div', { style: 'display:flex; gap:6px; flex-wrap:wrap; align-items:center;' },
+              h('span', { style: 'padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:800; background:' + stM.bg + '; color:' + stM.color + ';', text: stM.label }),
+              h('span', { style: 'padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:700; background:' + waM.bg + '; color:' + waM.color + ';', text: 'WhatsApp: ' + waM.label })
+            )
+          ),
+          h('div', { style: 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px dashed #E2E8F0; font-size:12.5px;' },
+            h('div', { style: 'color:#1E293B; font-weight:700;', text: a.eval_type_label + ' — ' + formatDateDMY(a.meeting_date) + ' | ' + a.start_time + ' – ' + a.end_time }),
+            h('div', { style: 'display:flex; gap:6px; flex-wrap:wrap;' },
+              a.status !== 'cancelled' ? h('button', {
+                type: 'button',
+                style: 'padding:5px 10px; border-radius:8px; border:1px solid #93C5FD; background:#EFF6FF; color:#1E40AF; font-size:11.5px; font-weight:800; cursor:pointer;',
+                text: 'تعديل التاريخ/الوقت',
+                onclick: function () {
+                  var nd = prompt('أدخل التاريخ الجديد (YYYY-MM-DD):', a.meeting_date);
+                  if (!nd) return;
+                  var nt = prompt('أدخل وقت البداية الجديد (HH:MM):', a.start_time);
+                  if (!nt) return;
+                  var chk = validateManualEdit(state.appointments, a.id, nd.trim(), nt.trim(), state.durationMin, state.breakMin);
+                  if (!chk.ok) { toast(chk.error, 'err'); return; }
+                  a.meeting_date = nd.trim();
+                  a.start_time = chk.start_time;
+                  a.end_time = chk.end_time;
+                  toast('تم تحديث الموعد دون تعارض.', 'ok');
+                  renderAll();
+                }
+              }) : null,
+              (a.status === 'approved' || a.whatsapp_status === 'failed') ? h('button', {
+                type: 'button',
+                style: 'padding:5px 10px; border-radius:8px; border:none; background:#2563EB; color:#FFF; font-size:11.5px; font-weight:800; cursor:pointer;',
+                text: a.whatsapp_status === 'failed' ? 'إعادة إرسال WhatsApp' : 'إرسال عبر WhatsApp',
+                onclick: async function () {
+                  var res = await dispatchInvites(state.appointments, [a.id], async function (payload) {
+                    if (ctx.C && typeof ctx.C.sendWhatsAppEval === 'function') return await ctx.C.sendWhatsAppEval(payload);
+                    return { ok: false, error: 'يتطلب تفعيل دالة send-whatsapp لدعم قالب dah_evaluation_meeting بعد موافقتك.' };
+                  });
+                  toast(res.sent ? 'تم إرسال الدعوة بنجاح.' : (res.errors[0] ? res.errors[0].error : 'تعذر الإرسال.'), res.sent ? 'ok' : 'err');
+                  renderAll();
+                }
+              }) : null,
+              a.status !== 'cancelled' ? h('button', {
+                type: 'button',
+                style: 'padding:5px 10px; border-radius:8px; border:1px solid #FCA5A5; background:#FEF2F2; color:#991B1B; font-size:11.5px; font-weight:800; cursor:pointer;',
+                text: 'إلغاء',
+                onclick: async function () {
+                  var ok = await ask({ title: 'تأكيد إلغاء الموعد', msg: 'هل تريد إلغاء موعد ' + a.child_name + '؟ سيتم حفظه في السجل دون حذف.', ok: 'إلغاء الموعد', danger: true });
+                  if (!ok) return;
+                  cancelAppointment(a, 'إلغاء فردي من الإدارة', 'الإدارة');
+                  renderAll();
+                }
+              }) : h('button', {
+                type: 'button',
+                style: 'padding:5px 10px; border-radius:8px; border:1px solid #86EFAC; background:#F0FDF4; color:#166534; font-size:11.5px; font-weight:800; cursor:pointer;',
+                text: 'إعادة للجدول',
+                onclick: function () { restoreAppointment(a); toast('تمت إعادة الموعد للجدول.', 'ok'); renderAll(); }
+              })
             )
           )
-        ));
+        );
+        if (a.status === 'cancelled' && a.needs_parent_cancel_notice) {
+          card.appendChild(h('div', { style: 'font-size:11.5px; color:#991B1B; font-weight:700;', text: '⚠ تم إرسال دعوة WhatsApp مسبقًا — يحتاج الولي إلى إشعار منفصل بالإلغاء.' }));
+        }
+        listWrap.appendChild(card);
       });
-
-      previewHost.appendChild(h('div', { style: 'overflow-x:auto;' },
-        h('table', { class: 'tbl', style: 'width:100%; font-size:12px;' },
-          h('thead', null, h('tr', null,
-            h('th', { text: 'الطفل' }), h('th', { text: 'الولي' }), h('th', { text: 'القسم' }),
-            h('th', { text: 'الهاتف' }), h('th', { text: 'اليوم والتاريخ' }), h('th', { text: 'التوقيت' }),
-            h('th', { text: 'الحالة' }), h('th', { text: 'إجراءات' })
-          )),
-          tbody
-        )
-      ));
-
-      if (state.unscheduled.length) {
-        previewHost.appendChild(h('details', { style: 'margin-top:10px; padding:8px 12px; border:1px solid #FCA5A5; background:#FEF2F2; border-radius:8px;' },
-          h('summary', { style: 'cursor:pointer; font-weight:800; color:#991B1B; font-size:12.5px;', text: 'المواعيد غير المبرمجة (' + state.unscheduled.length + ')' }),
-          h('ul', { style: 'margin:6px 0 0; padding-right:18px; font-size:12px;' },
-            state.unscheduled.map(function (u) { return h('li', { text: u.child_name + ' (' + u.section_name + ') — ' + u.reason }); })
-          )
-        ));
-      }
+      wrapper.appendChild(listWrap);
     }
 
-    rootCard.appendChild(previewHost);
-    container.insertBefore(rootCard, container.firstChild);
+    function renderDashboardTab() {
+      var stats = computeDashboardStats(state.appointments);
+      var kpis = [
+        { label: 'إجمالي المواعيد', val: stats.total, color: '#163B65' },
+        { label: 'المواعيد المعتمدة', val: stats.approved, color: '#1E40AF' },
+        { label: 'لم تُرسل دعواتها', val: stats.notSent, color: '#475569' },
+        { label: 'الدعوات المرسلة', val: stats.sent, color: '#0369A1' },
+        { label: 'تم تسليمها', val: stats.delivered, color: '#0284C7' },
+        { label: 'مؤكدة من الأولياء', val: stats.confirmed, color: '#166534' },
+        { label: 'المواعيد الملغاة', val: stats.cancelled, color: '#991B1B' },
+        { label: 'تحتاج إلى معالجة', val: stats.needsAttention, color: '#B45309' }
+      ];
+      var kpiGrid = h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:16px;' });
+      kpis.forEach(function (k) {
+        kpiGrid.appendChild(h('div', {
+          style: 'padding:12px; border-radius:14px; background:rgba(255,255,255,0.9); border:1px solid rgba(147,197,253,0.45); box-shadow:0 4px 12px rgba(15,35,66,0.05); text-align:center;'
+        },
+          h('div', { style: 'font-size:22px; font-weight:900; color:' + k.color + ';', text: String(k.val) }),
+          h('div', { style: 'font-size:11.5px; font-weight:700; color:#475569; margin-top:3px;', text: k.label })
+        ));
+      });
+      wrapper.appendChild(kpiGrid);
+
+      // Search & Filters
+      var qIn = h('input', { type: 'search', placeholder: 'بحث باسم الطفل أو الولي...', value: state.filters.query, style: 'flex:1; min-width:180px; padding:8px 12px; border-radius:10px; border:1.5px solid #CBD5E1; background:#FFF;' });
+      qIn.oninput = function () { state.filters.query = qIn.value; renderAll(); };
+
+      var secF = h('select', { style: 'padding:8px 10px; border-radius:10px; border:1.5px solid #CBD5E1; background:#FFF;' },
+        h('option', { value: '', text: 'كل الأقسام' })
+      );
+      eligibleSections.forEach(function (s) {
+        var o = h('option', { value: String(s.id), text: s.name });
+        if (String(s.id) === String(state.filters.sectionId)) o.selected = true;
+        secF.appendChild(o);
+      });
+      secF.onchange = function () { state.filters.sectionId = secF.value; renderAll(); };
+
+      var stF = h('select', { style: 'padding:8px 10px; border-radius:10px; border:1.5px solid #CBD5E1; background:#FFF;' },
+        h('option', { value: '', text: 'كل الحالات' }),
+        h('option', { value: 'draft', text: 'غير معتمد (مسودة)' }),
+        h('option', { value: 'approved', text: 'معتمد' }),
+        h('option', { value: 'sent', text: 'تم إرسال الدعوة' }),
+        h('option', { value: 'confirmed', text: 'مؤكد من الولي' }),
+        h('option', { value: 'cancelled', text: 'ملغى' })
+      );
+      stF.value = state.filters.status;
+      stF.onchange = function () { state.filters.status = stF.value; renderAll(); };
+
+      wrapper.appendChild(h('div', { style: 'display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;' }, qIn, secF, stF));
+
+      var filtered = filterAppointments(state.appointments, state.filters);
+      var rowsBox = h('div', { style: 'display:grid; gap:8px;' });
+      if (!filtered.length) {
+        rowsBox.appendChild(h('p', { style: 'text-align:center; color:#64748B; padding:18px;', text: 'لا توجد مواعيد مطابقة لمعايير البحث والتصفية.' }));
+      } else {
+        filtered.forEach(function (a) {
+          var stM = getStatusMeta(a.status);
+          var waM = getWaStatusMeta(a.whatsapp_status);
+          rowsBox.appendChild(h('div', { style: 'padding:10px 14px; border-radius:12px; background:#FFF; border:1px solid #E2E8F0; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;' },
+            h('div', null,
+              h('strong', { style: 'color:#163B65; font-size:13.5px;', text: a.child_name + ' — ' + a.section_name }),
+              h('div', { style: 'font-size:12px; color:#64748B;', text: a.parent_name + ' | ' + formatDateDMY(a.meeting_date) + ' • ' + a.start_time + ' | ' + a.eval_type_label })
+            ),
+            h('div', { style: 'display:flex; gap:6px;' },
+              h('span', { style: 'padding:3px 9px; border-radius:999px; font-size:11px; font-weight:800; background:' + stM.bg + '; color:' + stM.color + ';', text: stM.label }),
+              h('span', { style: 'padding:3px 9px; border-radius:999px; font-size:11px; font-weight:700; background:' + waM.bg + '; color:' + waM.color + ';', text: waM.label })
+            )
+          ));
+        });
+      }
+      wrapper.appendChild(rowsBox);
+    }
+
+    renderAll();
   }
 
   root.DEEvalScheduler = {
     TEMPLATE_NAME: TEMPLATE_NAME,
     EVAL_TYPES: EVAL_TYPES,
-    MEETING_STATUSES: MEETING_STATUSES,
+    isExcludedSection: isExcludedSection,
+    filterEligibleSections: filterEligibleSections,
     getEvalTypeMeta: getEvalTypeMeta,
     getStatusMeta: getStatusMeta,
+    getWaStatusMeta: getWaStatusMeta,
     normalizeDZPhone: normalizeDZPhone,
+    formatDateDMY: formatDateDMY,
     expandMatchingDates: expandMatchingDates,
+    buildIdempotencyKey: buildIdempotencyKey,
     distributeMeetings: distributeMeetings,
     validateManualEdit: validateManualEdit,
+    cancelAppointment: cancelAppointment,
+    restoreAppointment: restoreAppointment,
+    cancelAllUnapproved: cancelAllUnapproved,
+    approveAppointments: approveAppointments,
     buildTemplatePayload: buildTemplatePayload,
+    dispatchInvites: dispatchInvites,
     applyWebhookStatus: applyWebhookStatus,
-    filterParentAppointments: filterParentAppointments,
+    computeDashboardStats: computeDashboardStats,
+    filterAppointments: filterAppointments,
     mountSchedulerUI: mountSchedulerUI
   };
 })(typeof window !== 'undefined' ? window : globalThis);

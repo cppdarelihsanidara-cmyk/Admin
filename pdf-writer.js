@@ -2502,6 +2502,57 @@
         return curY + 30;
       }
 
+      // سلم الدرجات والمستويات والاختصارات في بداية جداول المهارات
+      (function drawAssistanceScaleLegendPdf() {
+        var scaleRows = [
+          ['0', '(م . ج . ك)', 'مساعدة جسدية كلية'],
+          ['1', '(م . ج . ج)', 'مساعدة جسدية جزئية'],
+          ['2', '(م . ل . ك)', 'مساعدة لفظية كلية'],
+          ['3', '(م . ل . ج)', 'مساعدة لفظية جزئية'],
+          ['4', '(م . إ)', 'مساعدة بالإشارة'],
+          ['5', '(م)', 'مستقل لا يحتاج تدريب']
+        ];
+        var legW = [140, 220, CW - 360];
+        var legX = [M, M + legW[0], M + legW[0] + legW[1]];
+        var rowH = 26;
+        if (dy + rowH * 8 + 18 > 1650) {
+          pDet = newPage('الجداول التفصيلية لكافة المهارات المقيمة');
+          dCtx = pDet.ctx;
+          dy = pDet.y;
+        }
+        // Header row
+        var legHdrs = ['الدرجة', 'الاختصار', 'مستوى المساعدة'];
+        for (var hi = 0; hi < 3; hi++) {
+          dCtx.fillStyle = '#163B65';
+          dCtx.fillRect(legX[hi], dy, legW[hi], 28);
+          dCtx.strokeStyle = '#1E3A8A';
+          dCtx.lineWidth = 1;
+          dCtx.strokeRect(legX[hi], dy, legW[hi], 28);
+          dCtx.fillStyle = '#FFFFFF';
+          dCtx.textAlign = 'center';
+          dCtx.font = 'bold 13.5px "IBM Plex Sans Arabic", "Cairo", sans-serif';
+          dCtx.fillText(legHdrs[hi], legX[hi] + legW[hi] / 2, dy + 19);
+        }
+        dy += 28;
+        scaleRows.forEach(function (sr, sIdx) {
+          var bg = sIdx % 2 === 0 ? '#FFFFFF' : '#F4F8FD';
+          for (var ci = 0; ci < 3; ci++) {
+            dCtx.fillStyle = bg;
+            dCtx.fillRect(legX[ci], dy, legW[ci], rowH);
+            dCtx.strokeStyle = '#CBD5E1';
+            dCtx.lineWidth = 0.9;
+            dCtx.strokeRect(legX[ci], dy, legW[ci], rowH);
+            dCtx.fillStyle = ci === 0 ? '#163B65' : '#0F172A';
+            dCtx.textAlign = ci === 2 ? 'right' : 'center';
+            dCtx.font = (ci < 2 ? 'bold ' : '') + '13px "IBM Plex Sans Arabic", "Cairo", sans-serif';
+            var tx = ci === 2 ? (legX[ci] + legW[ci] - 14) : (legX[ci] + legW[ci] / 2);
+            dCtx.fillText(sr[ci], tx, dy + 18);
+          }
+          dy += rowH;
+        });
+        dy += 16;
+      })();
+
       domainStats.forEach(function (dm, dIdx) {
         if (dy > 1560) {
           pDet = newPage('الجداول التفصيلية لكافة المهارات المقيمة (تابع)');
@@ -3073,9 +3124,9 @@
       var ry = gridTopY + dayIdx * dayRowH;
       var dayRightX = W - tblX - dayColW;
 
-      ctx.fillStyle = (dayIdx % 2 === 0) ? '#163B65' : '#163B65';
+      ctx.fillStyle = (dayIdx % 2 === 0) ? '#163B65' : '#1E4E8C';
       ctx.fillRect(dayRightX, ry, dayColW, dayRowH);
-      ctx.strokeStyle = '#163B65';
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(dayRightX, ry, dayColW, dayRowH);
 
@@ -3107,59 +3158,74 @@
         var isAct = (sess.kind === 'activity' || sess.kind === 'break');
         var isLib = (sess.kind === 'library' || (!isAct && sess.domain && sess.skill));
         var isMan = (sess.kind === 'manual' || (!isAct && !isLib && (sess.manual_text || sess.title)));
-        var isFilled = (isAct || isLib || isMan);
 
-        // رسم جميع الخانات بيضاء ناصعة (#FFFFFF) بإطار أسود محكم (#1E293B) وكتابة سوداء مكبرة وعريضة (#000000)
-        ctx.fillStyle = '#FFFFFF';
+        // خلفية منظمة ومريحة للعين حسب نوع الخانة مع حدود ناعمة
+        ctx.fillStyle = isAct ? '#F0F7FF' : (dayIdx % 2 === 0 ? '#FFFFFF' : '#F8FAFC');
         ctx.fillRect(sx, ry, cellW, cellH);
-        ctx.strokeStyle = '#1E293B';
-        ctx.lineWidth = 1.3;
+        ctx.strokeStyle = '#CBD5E1';
+        ctx.lineWidth = 1.2;
         ctx.strokeRect(sx, ry, cellW, cellH);
 
         if (isAct) {
-          ctx.fillStyle = '#000000';
-          ctx.font = (rowspan > 1 ? '900 28px ' : '900 24px ') + '"Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
+          // شريط جانبي أزرق أنيق للأنشطة اليومية المدمجة
+          ctx.fillStyle = '#2563EB';
+          ctx.fillRect(sx + cellW - 4, ry + 1, 4, cellH - 2);
+          ctx.fillStyle = '#163B65';
+          var actFontSz = rowspan > 1 ? 20 : 17;
+          ctx.font = 'bold ' + actFontSz + 'px "Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
           var actText = sess.activity || sess.title || 'نشاط يومي';
-          var actLines = wrapLines(ctx, actText, cellW - 14, 3);
-          var lineH = rowspan > 1 ? 30 : 25;
-          var startActY = ry + (cellH - (actLines.length * lineH)) / 2 + lineH - 4;
+          var actLines = wrapLines(ctx, actText, cellW - 22, 3);
+          var actLineH = actFontSz + 7;
+          var startActY = ry + (cellH - (actLines.length * actLineH)) / 2 + actLineH - 5;
           actLines.forEach(function (aln, lIdx) {
-            ctx.fillText(aln, sx + cellW / 2, startActY + lIdx * lineH);
+            ctx.fillText(aln, sx + cellW / 2 - 2, startActY + lIdx * actLineH);
           });
         } else if (isLib) {
-          // اسم المجال بخط واضح وداكن في الأعلى
-          var shortDom = String(sess.domain || 'مجال بيداغوجي').replace(/\s*\(.*?\)\s*/g, '').trim();
-          ctx.fillStyle = '#334155';
-          ctx.font = 'bold 16px "Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
-          var domWrap = wrapLines(ctx, '(' + shortDom + ')', cellW - 12, 1);
-          ctx.fillText(domWrap[0] || ('(' + shortDom + ')'), sx + cellW / 2, ry + 25);
+          // شريط علوي منظم للمجال التربوي داخل الخانة
+          var bandH = 26;
+          ctx.fillStyle = '#EFF6FF';
+          ctx.fillRect(sx + 1, ry + 1, cellW - 2, bandH);
+          ctx.strokeStyle = '#BFDBFE';
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.moveTo(sx + 1, ry + bandH);
+          ctx.lineTo(sx + cellW - 1, ry + bandH);
+          ctx.stroke();
 
-          // اسم المهارة بخط أسود عريض جداً ومكبر وواضح
-          ctx.fillStyle = '#000000';
-          ctx.font = (rowspan > 1 ? '900 25px ' : '900 22px ') + '"Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
+          var shortDom = String(sess.domain || 'مجال بيداغوجي').replace(/\s*\(.*?\)\s*/g, '').trim();
+          ctx.fillStyle = '#1E40AF';
+          ctx.font = 'bold 12.5px "Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
+          var domWrap = wrapLines(ctx, shortDom, cellW - 14, 1);
+          ctx.fillText(domWrap[0] || shortDom, sx + cellW / 2, ry + 18);
+
+          // اسم المهارة متمركز عمودياً وأفقياً في المساحة المتبقية
+          ctx.fillStyle = '#0F172A';
+          var skFontSz = rowspan > 1 ? 18 : 15.5;
+          ctx.font = 'bold ' + skFontSz + 'px "Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
           var skText = sess.skill || sess.title || '';
-          var skLines = wrapLines(ctx, skText, cellW - 14, 3);
-          var skLineH = 23;
-          var availH = cellH - 44;
-          var startSkY = (ry + 44) + (availH - (skLines.length * skLineH)) / 2 + skLineH - 4;
+          var skLines = wrapLines(ctx, skText, cellW - 18, 3);
+          var skLineH = skFontSz + 6;
+          var bodyTop = ry + bandH + 4;
+          var bodyH = Math.max(24, cellH - bandH - 8);
+          var startSkY = bodyTop + (bodyH - (skLines.length * skLineH)) / 2 + skLineH - 5;
           skLines.forEach(function (sln, lIdx) {
             ctx.fillText(sln, sx + cellW / 2, startSkY + lIdx * skLineH);
           });
         } else if (isMan) {
-          ctx.fillStyle = '#000000';
-          ctx.font = (rowspan > 1 ? '900 26px ' : '900 22px ') + '"Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
-          var manText = sess.manual_text || sess.title || '';
-          var manLines = wrapLines(ctx, manText, cellW - 14, 3);
-          var mLineH = 24;
-          var startManY = ry + (cellH - (manLines.length * mLineH)) / 2 + mLineH - 4;
-          manLines.forEach(function (mln, lIdx) {
-            ctx.fillText(mln, sx + cellW / 2, startManY + lIdx * mLineH);
+          ctx.fillStyle = '#0F172A';
+          var manFontSz = rowspan > 1 ? 18 : 15.5;
+          ctx.font = 'bold ' + manFontSz + 'px "Cairo", "Tajawal", "IBM Plex Sans Arabic", sans-serif';
+          var mText = sess.manual_text || sess.title || '';
+          var mLines = wrapLines(ctx, mText, cellW - 18, 3);
+          var mLineH = manFontSz + 6;
+          var startMY = ry + (cellH - (mLines.length * mLineH)) / 2 + mLineH - 5;
+          mLines.forEach(function (mln, lIdx) {
+            ctx.fillText(mln, sx + cellW / 2, startMY + lIdx * mLineH);
           });
         }
       });
     });
 
-    // 4. مساحة توقيع يدوية مفتوحة في أسفل اليسار دون إطار أو مربع ختم.
     var footY = H - M - footerH;
     ctx.fillStyle = '#1F513A';
     ctx.textAlign = 'right';

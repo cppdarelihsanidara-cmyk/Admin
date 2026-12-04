@@ -1406,3 +1406,106 @@
       padding: 12px 14px !important;
     }
   }
+
+
+/* === DAH PREMIUM GLASSMORPHISM & ANIMATIONS v6 === */
+@keyframes dahFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dahFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes dahScaleIn {
+  from { opacity: 0; transform: scale(0.96) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* Layered Light-Blue Glass Surfaces & Specular Highlights */
+.card,
+.panel,
+.dah-glass-panel,
+.dah-eval-sched-root,
+.oep-skills-details-box,
+.dah-bl-paper {
+  background: linear-gradient(145deg, rgba(255,255,255,0.88), rgba(244,249,255,0.78)) !important;
+  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+  border: 1px solid rgba(147, 197, 253, 0.42) !important;
+  box-shadow:
+    0 12px 34px rgba(22, 59, 101, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+  animation: dahFadeUp 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.card:hover,
+.dah-glass-panel:hover {
+  border-color: rgba(59, 130, 246, 0.48) !important;
+  box-shadow:
+    0 16px 40px rgba(22, 59, 101, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Refined Button Micro-Interactions */
+button,
+.btn {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+button:hover:not(:disabled),
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+button:active:not(:disabled),
+.btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+
+/* Clean Focus Rings for Accessibility */
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: #2563EB !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.16) !important;
+}
+
+/* Baseline Report Table: Guaranteed Visible Headers & Crisp Mobile Scroll */
+.dah-baseline-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 12px;
+}
+.dah-baseline-table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.dah-baseline-table thead tr:first-child th {
+  background: #163B65 !important;
+  color: #FFFFFF !important;
+  font-weight: 800 !important;
+  border: 1px solid #1E3A8A !important;
+}
+.dah-baseline-table thead tr:nth-child(2) th {
+  background: #EFF6FF !important;
+  color: #163B65 !important;
+  font-weight: 800 !important;
+  border: 1px solid #CBD5E1 !important;
+}
+.dah-baseline-table tbody td {
+  background: #FFFFFF;
+  color: #0F172A;
+  vertical-align: middle;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

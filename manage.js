@@ -7645,6 +7645,38 @@
         })
       ));
 
+      // سلم الدرجات والمستويات والاختصارات في بداية جداول المهارات
+      (function () {
+        var scaleRows = [
+          ['0', '(م . ج . ك)', 'مساعدة جسدية كلية'],
+          ['1', '(م . ج . ج)', 'مساعدة جسدية جزئية'],
+          ['2', '(م . ل . ك)', 'مساعدة لفظية كلية'],
+          ['3', '(م . ل . ج)', 'مساعدة لفظية جزئية'],
+          ['4', '(م . إ)', 'مساعدة بالإشارة'],
+          ['5', '(م)', 'مستقل لا يحتاج تدريب']
+        ];
+        var legTb = h('tbody');
+        scaleRows.forEach(function (sr, idx) {
+          legTb.appendChild(h('tr', { style: idx % 2 === 0 ? 'background:#FFFFFF;' : 'background:#F4F8FD;' },
+            h('td', { style: 'padding:5px 8px; border:1px solid #CBD5E1; text-align:center; font-weight:800; color:#163B65;', text: sr[0] }),
+            h('td', { style: 'padding:5px 8px; border:1px solid #CBD5E1; text-align:center; font-weight:800; color:#0F172A; white-space:nowrap;', text: sr[1] }),
+            h('td', { style: 'padding:5px 10px; border:1px solid #CBD5E1; text-align:right; color:#1E293B; font-weight:600;', text: sr[2] })
+          ));
+        });
+        box.appendChild(h('div', { style: 'margin-bottom:14px; overflow-x:auto;' },
+          h('table', { style: 'width:100%; max-width:560px; margin:0 auto; border-collapse:collapse; font-size:12.5px; border:1px solid #93C5FD; border-radius:8px; overflow:hidden;' },
+            h('thead', null,
+              h('tr', null,
+                h('th', { style: 'padding:6px 8px; border:1px solid #1E3A8A; background:#163B65 !important; color:#FFFFFF !important; text-align:center; width:74px;', text: 'الدرجة' }),
+                h('th', { style: 'padding:6px 8px; border:1px solid #1E3A8A; background:#163B65 !important; color:#FFFFFF !important; text-align:center; width:126px;', text: 'الاختصار' }),
+                h('th', { style: 'padding:6px 10px; border:1px solid #1E3A8A; background:#163B65 !important; color:#FFFFFF !important; text-align:right;', text: 'مستوى المساعدة' })
+              )
+            ),
+            legTb
+          )
+        ));
+      })();
+
       domStatsList.forEach(function (dm, dIdx) {
         var domCard = h('div', { style: 'margin-bottom:14px; border:1px solid #CBD5E1; border-radius:8px; overflow:hidden;' });
         domCard.appendChild(h('div', {
@@ -7795,24 +7827,26 @@
         tbody.appendChild(tr);
       });
 
-      var tbl = h('table', { class: 'dah-bl-table' },
-        h('thead', null,
-          h('tr', null,
-            h('th', { rowspan: '2', style: 'width:34%;', text: 'المجال التربوي' }),
-            h('th', { rowspan: '2', style: 'width:14%;', text: 'المكتسبة / الإجمالي' }),
-            h('th', { rowspan: '2', style: 'width:12%;', text: 'نسبة الأداء (%)' }),
-            h('th', { colspan: '6', text: 'منحنى الخط القاعدي بدلالة المجالات' })
+      var tbl = h('div', { class: 'dah-baseline-wrap', style: 'overflow-x:auto; -webkit-overflow-scrolling:touch; margin-top:8px;' },
+        h('table', { class: 'dah-bl-table dah-baseline-table', style: 'width:100%; min-width:620px; border-collapse:collapse; table-layout:fixed;' },
+          h('thead', null,
+            h('tr', { style: 'background:#163B65; color:#FFFFFF;' },
+              h('th', { rowspan: '2', style: 'width:34%; padding:8px 10px; border:1px solid #1E3A8A; background:#163B65 !important; color:#FFFFFF !important; font-weight:800; text-align:right;', text: 'المجال التربوي' }),
+              h('th', { rowspan: '2', style: 'width:14%; padding:8px 6px; border:1px solid #1E3A8A; background:#163B65 !important; color:#FFFFFF !important; font-weight:800; text-align:center; white-space:nowrap;', text: 'المكتسبة / الإجمالي' }),
+              h('th', { rowspan: '2', style: 'width:12%; padding:8px 6px; border:1px solid #1E3A8A; background:#163B65 !important; color:#FFFFFF !important; font-weight:800; text-align:center; white-space:nowrap;', text: 'نسبة الأداء (%)' }),
+              h('th', { colspan: '6', style: 'width:40%; padding:8px 6px; border:1px solid #1E3A8A; background:#163B65 !important; color:#FFFFFF !important; font-weight:800; text-align:center;', text: 'منحنى الخط القاعدي بدلالة المجالات' })
+            ),
+            h('tr', { class: 'dah-bl-subhead', style: 'background:#EFF6FF; color:#163B65;' },
+              h('th', { style: 'padding:4px 2px; border:1px solid #CBD5E1; background:#EFF6FF !important; color:#163B65 !important; font-weight:800; text-align:center;', text: '0%' }),
+              h('th', { style: 'padding:4px 2px; border:1px solid #CBD5E1; background:#EFF6FF !important; color:#163B65 !important; font-weight:800; text-align:center;', text: '20%' }),
+              h('th', { style: 'padding:4px 2px; border:1px solid #CBD5E1; background:#EFF6FF !important; color:#163B65 !important; font-weight:800; text-align:center;', text: '40%' }),
+              h('th', { style: 'padding:4px 2px; border:1px solid #CBD5E1; background:#EFF6FF !important; color:#163B65 !important; font-weight:800; text-align:center;', text: '60%' }),
+              h('th', { style: 'padding:4px 2px; border:1px solid #CBD5E1; background:#EFF6FF !important; color:#163B65 !important; font-weight:800; text-align:center;', text: '80%' }),
+              h('th', { style: 'padding:4px 2px; border:1px solid #CBD5E1; background:#EFF6FF !important; color:#163B65 !important; font-weight:800; text-align:center;', text: '100%' })
+            )
           ),
-          h('tr', { class: 'dah-bl-subhead' },
-            h('th', { text: '0%' }),
-            h('th', { text: '20%' }),
-            h('th', { text: '40%' }),
-            h('th', { text: '60%' }),
-            h('th', { text: '80%' }),
-            h('th', { text: '100%' })
-          )
-        ),
-        tbody
+          tbody
+        )
       );
 
       return h('div', { class: 'dah-bl-paper' },
@@ -13754,48 +13788,248 @@
 
     function edit(m) {
       var kid0 = m && m.child_id ? kids.filter(function (k) { return k.id === m.child_id; })[0] : null;
-      var vals = m ? Object.assign({}, m, { branch_id: kid0 ? kid0.branch_id : '', section_id: kid0 ? kid0.section_id : '' }) : { kind: 'announcement', audience: 'all' };
-      var lastSec = vals.section_id || '';
-      return openForm({
-        title: m ? 'تعديل رسالة/إعلان' : 'رسالة / إعلان جديد', values: S.isEducator ? Object.assign({}, vals, { audience: 'child', section_id: S.eduSectionId || vals.section_id }) : vals,
-        submits: m && m.published_at ? [{ key: 'save', label: 'حفظ التعديلات (منشور)' }] : [{ key: 'draft', label: 'حفظ كمسودة' }, { key: 'publish', label: 'نشر الآن' }],
-        fields: [
-          { k: 'kind', label: 'النوع', type: 'select', opts: [['announcement', 'إعلان عام'], ['message', 'رسالة خاصة']], req: true },
-          { k: 'audience', label: 'المستلمون', type: 'select', opts: S.isEducator ? [['child', 'أولياء طفل من قسمي']] : [['all', 'جميع الأولياء'], ['parent', 'ولي معيّن'], ['child', 'أولياء طفل معيّن']], req: true },
-          { k: 'parent_id', label: 'الولي المستلم', type: 'select', opts: parOpts, req: true, showIf: function (x) { return x.audience === 'parent'; } },
-          { k: 'branch_id', label: 'الفرع', type: 'select', opts: branchOpts, req: true, showIf: function (x) { return x.audience === 'child'; } },
-          { k: 'section_id', label: 'القسم / الفوج', type: 'select', opts: secAllOpts, req: true, showIf: function (x) { return x.audience === 'child'; } },
-          { k: 'child_id', label: 'الطفل المعني (يصل فقط لوليّه)', type: 'select', opts: kidOpts, req: true, showIf: function (x) { return x.audience === 'child'; } },
-          { k: 'title', label: 'العنوان', req: true, max: 150 },
-          { k: 'body', label: 'نص الرسالة / الإعلان', type: 'textarea', req: true, max: 5000 }
-        ],
-        onChange: function (key, cur, api) {
-          if (cur.audience !== 'child') { api.note('pick', ''); return; }
-          var secs = sections.filter(function (s) { return s.branch_id === cur.branch_id; });
-          api.setOpts('section_id', secs.map(function (s) { return [s.id, s.name]; }));
-          var secNow = api.input('section_id').value;
-          if (secNow !== lastSec) { api.input('child_id').value = ''; lastSec = secNow; }
-          var ks = secNow ? kids.filter(function (k) { return k.section_id === secNow; }) : [];
-          api.setOpts('child_id', ks.map(function (k) { return [k.id, (k.membership_no ? ('[' + k.membership_no + '] ') : '') + k.full_name]; }));
-          if (!cur.branch_id) api.note('pick', 'اختر الفرع أولًا لعرض أقسامه.');
-          else if (!secs.length) api.note('pick', 'لا توجد أقسام في هذا الفرع بعد.');
-          else if (!secNow) api.note('pick', 'اختر القسم لعرض أطفاله.');
-          else if (!ks.length) api.note('pick', 'لا يوجد أطفال مسجلون في هذا القسم.');
-          else api.note('pick', '');
-        },
-        onSubmit: async function (x, key) {
-          if (x.audience === 'child') {
-            var kd = kids.filter(function (k) { return k.id === x.child_id; })[0];
-            if (!kd || kd.section_id !== x.section_id) throw new Error('الطفل المختار لا ينتمي إلى القسم المحدد.');
-          }
-          var body = {
-            kind: x.kind, audience: x.audience, parent_id: x.audience === 'parent' ? x.parent_id : null, child_id: x.audience === 'child' ? x.child_id : null,
-            title: x.title, body: x.body, published_at: key === 'publish' ? new Date().toISOString() : (m ? m.published_at : null)
-          };
-          if (m) await C.rest('PATCH', '/messages?id=eq.' + uid(m.id), body); else await C.rest('POST', '/messages', body);
-          bust(); toast(key === 'publish' ? 'تم النشر بنجاح.' : 'حُفظت المسودة.', 'ok'); go('msgs');
-        }
+      var initialMode = S.isEducator
+        ? 'single_parent'
+        : (m ? (m.audience === 'all' ? 'all' : 'single_parent') : 'all');
+      var state = {
+        mode: initialMode,
+        sectionId: (S.isEducator && S.eduSectionId) ? String(S.eduSectionId) : (kid0 ? String(kid0.section_id || '') : ''),
+        childId: kid0 ? String(kid0.id || '') : '',
+        selectedSections: {},
+        title: (m && m.title) || '',
+        body: (m && m.body) || ''
+      };
+
+      var overlay = h('div', {
+        class: 'dah-msg-modal-backdrop',
+        style: 'position:fixed; inset:0; z-index:9999; background:rgba(15,35,66,0.48); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px; animation:dahFadeIn .22s ease;'
       });
+      var card = h('div', {
+        class: 'dah-msg-modal-card dah-glass-modal',
+        style: 'width:100%; max-width:580px; max-height:92vh; overflow-y:auto; background:rgba(255,255,255,0.94); border:1px solid rgba(147,197,253,0.65); border-radius:20px; box-shadow:0 24px 64px rgba(15,35,66,0.24); padding:22px 22px 18px; direction:rtl; animation:dahScaleIn .24s cubic-bezier(.16,1,.3,1);'
+      });
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+
+      function closeModal() {
+        if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      }
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) closeModal(); });
+
+      var titleBar = h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid rgba(203,213,225,0.7);' },
+        h('div', null,
+          h('h3', { style: 'margin:0; font-size:17px; font-weight:900; color:#163B65;', text: m ? 'تعديل رسالة / إعلان' : 'إرسال رسالة أو إعلان جديد' }),
+          h('div', { style: 'font-size:12px; color:#64748B; margin-top:2px;', text: 'اختر الفئة المستهدفة أولاً، ثم اكتب موضوع ونص الرسالة.' })
+        ),
+        h('button', {
+          type: 'button',
+          style: 'background:#F1F5F9; border:1px solid #CBD5E1; color:#334155; width:34px; height:34px; border-radius:10px; font-weight:800; cursor:pointer;',
+          text: '✕',
+          onclick: closeModal
+        })
+      );
+      card.appendChild(titleBar);
+
+      // Step 1: Audience selector
+      var audWrap = h('div', { style: 'margin-bottom:14px;' });
+      audWrap.appendChild(h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#163B65; margin-bottom:8px;', text: '1. لمن تُوجَّه هذه الرسالة / الإعلان؟ *' }));
+      var audGrid = h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px;' });
+      var modeDefs = S.isEducator
+        ? [{ id: 'single_parent', title: 'لولي طالب من قسمي', sub: 'اختيار طالب محدد' }]
+        : [
+            { id: 'all', title: 'لكل الأولياء (جماعية)', sub: 'إعلان عام للجميع' },
+            { id: 'single_parent', title: 'لولي معيّن', sub: 'اختيار القسم ثم الطالب' },
+            { id: 'sections', title: 'لأقسام محددة', sub: 'اختيار قسم أو أكثر' }
+          ];
+      var modeBtns = {};
+      modeDefs.forEach(function (md) {
+        var b = h('button', {
+          type: 'button',
+          style: 'text-align:right; padding:10px 12px; border-radius:12px; border:1.5px solid #CBD5E1; background:#F8FAFC; cursor:pointer; transition:all .2s ease;'
+        },
+          h('div', { style: 'font-size:13px; font-weight:800; color:#163B65;', text: md.title }),
+          h('div', { style: 'font-size:11px; color:#64748B; margin-top:2px;', text: md.sub })
+        );
+        b.onclick = function () { state.mode = md.id; renderDynamicTarget(); };
+        modeBtns[md.id] = b;
+        audGrid.appendChild(b);
+      });
+      audWrap.appendChild(audGrid);
+      card.appendChild(audWrap);
+
+      // Dynamic target container (changes cleanly based on mode)
+      var targetBox = h('div', { style: 'margin-bottom:14px;' });
+      card.appendChild(targetBox);
+
+      // Step 2: Subject
+      var titleInput = h('input', {
+        type: 'text',
+        maxlength: '150',
+        placeholder: 'مثال: إعلان هام حول مواعيد الدخول أو التقييم...',
+        value: state.title,
+        style: 'width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13.5px; font-family:inherit; background:#FFFFFF; color:#0F172A;'
+      });
+      card.appendChild(h('div', { style: 'margin-bottom:12px;' },
+        h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#163B65; margin-bottom:6px;', text: '2. موضوع الرسالة *' }),
+        titleInput
+      ));
+
+      // Step 3: Body
+      var bodyInput = h('textarea', {
+        rows: '5',
+        maxlength: '5000',
+        placeholder: 'اكتب نص الرسالة أو الإعلان بوضوح هنا...',
+        style: 'width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13.5px; font-family:inherit; background:#FFFFFF; color:#0F172A; resize:vertical;'
+      });
+      bodyInput.value = state.body;
+      card.appendChild(h('div', { style: 'margin-bottom:14px;' },
+        h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#163B65; margin-bottom:6px;', text: '3. نص الرسالة *' }),
+        bodyInput
+      ));
+
+      var errBox = h('div', { style: 'display:none; margin-bottom:12px; padding:9px 12px; border-radius:10px; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; font-size:12.5px; font-weight:700;' });
+      card.appendChild(errBox);
+
+      function renderDynamicTarget() {
+        Object.keys(modeBtns).forEach(function (k) {
+          var active = (k === state.mode);
+          modeBtns[k].style.borderColor = active ? '#2563EB' : '#CBD5E1';
+          modeBtns[k].style.background = active ? 'linear-gradient(135deg, rgba(219,234,254,0.9), rgba(239,246,255,0.95))' : '#F8FAFC';
+          modeBtns[k].style.boxShadow = active ? '0 4px 14px rgba(37,99,235,0.16)' : 'none';
+        });
+        targetBox.innerHTML = '';
+
+        if (state.mode === 'all') {
+          targetBox.appendChild(h('div', {
+            style: 'padding:10px 12px; border-radius:11px; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; font-size:12.5px; font-weight:700;',
+            text: 'سيتم توجيه هذا الإعلان إلى جميع الأولياء المسجلين في المركز.'
+          }));
+          return;
+        }
+
+        if (state.mode === 'single_parent') {
+          var box = h('div', { style: 'padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1; display:grid; gap:10px;' });
+          var secSel = h('select', { style: 'width:100%; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:10px; font-family:inherit; font-size:13px; background:#FFF;' });
+          secSel.appendChild(h('option', { value: '', text: '— اختر القسم أولاً —' }));
+          sections.forEach(function (s) {
+            var opt = h('option', { value: String(s.id), text: s.name });
+            if (String(s.id) === String(state.sectionId)) opt.selected = true;
+            secSel.appendChild(opt);
+          });
+
+          var kidSel = h('select', { style: 'width:100%; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:10px; font-family:inherit; font-size:13px; background:#FFF;' });
+          function fillKids() {
+            kidSel.innerHTML = '';
+            var filtered = state.sectionId ? kids.filter(function (k) { return String(k.section_id) === String(state.sectionId); }) : [];
+            if (!state.sectionId) {
+              kidSel.appendChild(h('option', { value: '', text: '— اختر القسم أولاً لعرض الطلبة —' }));
+              kidSel.disabled = true;
+              return;
+            }
+            kidSel.disabled = false;
+            kidSel.appendChild(h('option', { value: '', text: filtered.length ? '— اختر الطالب —' : 'لا يوجد طلبة في هذا القسم' }));
+            filtered.forEach(function (k) {
+              var lbl = (k.membership_no ? '[' + k.membership_no + '] ' : '') + k.full_name;
+              var opt = h('option', { value: String(k.id), text: lbl });
+              if (String(k.id) === String(state.childId)) opt.selected = true;
+              kidSel.appendChild(opt);
+            });
+          }
+          secSel.onchange = function () { state.sectionId = secSel.value; state.childId = ''; fillKids(); };
+          kidSel.onchange = function () { state.childId = kidSel.value; };
+          fillKids();
+
+          box.appendChild(h('div', null,
+            h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#334155; margin-bottom:4px;', text: 'القسم / الفوج *' }),
+            secSel
+          ));
+          box.appendChild(h('div', null,
+            h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#334155; margin-bottom:4px;', text: 'الطالب (تصل الرسالة لوليّه مباشرة) *' }),
+            kidSel
+          ));
+          targetBox.appendChild(box);
+          return;
+        }
+
+        if (state.mode === 'sections') {
+          var boxS = h('div', { style: 'padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1;' });
+          var topRow = h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;' },
+            h('span', { style: 'font-size:12.5px; font-weight:800; color:#163B65;', text: 'اختر الأقسام المستهدفة *' }),
+            h('div', { style: 'display:flex; gap:6px;' },
+              h('button', { type: 'button', style: 'padding:4px 9px; border-radius:8px; border:1px solid #93C5FD; background:#EFF6FF; color:#1E40AF; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'تحديد الكل', onclick: function () { sections.forEach(function (s) { state.selectedSections[String(s.id)] = true; }); renderDynamicTarget(); } }),
+              h('button', { type: 'button', style: 'padding:4px 9px; border-radius:8px; border:1px solid #CBD5E1; background:#FFF; color:#475569; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'إلغاء التحديد', onclick: function () { state.selectedSections = {}; renderDynamicTarget(); } })
+            )
+          );
+          boxS.appendChild(topRow);
+          var chips = h('div', { style: 'display:flex; flex-wrap:wrap; gap:7px;' });
+          var targetedCount = 0;
+          sections.forEach(function (s) {
+            var sid = String(s.id);
+            var checked = !!state.selectedSections[sid];
+            var secKidsCnt = kids.filter(function (k) { return String(k.section_id) === sid; }).length;
+            if (checked) targetedCount += secKidsCnt;
+            var chip = h('label', {
+              style: 'display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:10px; cursor:pointer; font-size:12.5px; font-weight:700; border:1.5px solid ' + (checked ? '#2563EB' : '#CBD5E1') + '; background:' + (checked ? '#DBEAFE' : '#FFFFFF') + '; color:' + (checked ? '#1E3A8A' : '#334155') + ';'
+            });
+            var cb = h('input', { type: 'checkbox' });
+            cb.checked = checked;
+            cb.onchange = function () { state.selectedSections[sid] = cb.checked; renderDynamicTarget(); };
+            chip.appendChild(cb);
+            chip.appendChild(h('span', { text: s.name + ' (' + secKidsCnt + ')' }));
+            chips.appendChild(chip);
+          });
+          boxS.appendChild(chips);
+          boxS.appendChild(h('div', { style: 'margin-top:8px; font-size:12px; color:#1E40AF; font-weight:700;', text: 'إجمالي الطلبة المستهدفين: ' + targetedCount + ' طالب' }));
+          targetBox.appendChild(boxS);
+        }
+      }
+
+      async function handleSave(publishNow) {
+        errBox.style.display = 'none';
+        var titleVal = String(titleInput.value || '').trim();
+        var bodyVal = String(bodyInput.value || '').trim();
+        if (!titleVal) { errBox.textContent = 'يرجى كتابة موضوع الرسالة.'; errBox.style.display = 'block'; return; }
+        if (!bodyVal) { errBox.textContent = 'يرجى كتابة نص الرسالة.'; errBox.style.display = 'block'; return; }
+
+        var pubAt = publishNow ? new Date().toISOString() : (m ? m.published_at : null);
+        try {
+          if (state.mode === 'all') {
+            var payloadAll = { kind: 'announcement', audience: 'all', parent_id: null, child_id: null, title: titleVal, body: bodyVal, published_at: pubAt };
+            if (m) await C.rest('PATCH', '/messages?id=eq.' + uid(m.id), payloadAll);
+            else await C.rest('POST', '/messages', payloadAll);
+          } else if (state.mode === 'single_parent') {
+            if (!state.sectionId) { errBox.textContent = 'يرجى اختيار القسم أولاً.'; errBox.style.display = 'block'; return; }
+            if (!state.childId) { errBox.textContent = 'يرجى اختيار الطالب.'; errBox.style.display = 'block'; return; }
+            var payloadOne = { kind: 'message', audience: 'child', parent_id: null, child_id: state.childId, title: titleVal, body: bodyVal, published_at: pubAt };
+            if (m) await C.rest('PATCH', '/messages?id=eq.' + uid(m.id), payloadOne);
+            else await C.rest('POST', '/messages', payloadOne);
+          } else if (state.mode === 'sections') {
+            var chosenSecIds = Object.keys(state.selectedSections).filter(function (id) { return state.selectedSections[id]; });
+            if (!chosenSecIds.length) { errBox.textContent = 'يرجى اختيار قسم واحد على الأقل.'; errBox.style.display = 'block'; return; }
+            var targetKids = kids.filter(function (k) { return chosenSecIds.indexOf(String(k.section_id)) >= 0; });
+            if (!targetKids.length) { errBox.textContent = 'لا يوجد طلبة مسجلون في الأقسام المختارة.'; errBox.style.display = 'block'; return; }
+            var batchRows = targetKids.map(function (k) {
+              return { kind: 'announcement', audience: 'child', parent_id: null, child_id: k.id, title: titleVal, body: bodyVal, published_at: pubAt };
+            });
+            await C.rest('POST', '/messages', batchRows);
+          }
+          closeModal();
+          bust();
+          toast(publishNow ? 'تم النشر والإرسال بنجاح.' : 'تم حفظ المسودة بنجاح.', 'ok');
+          go('msgs');
+        } catch (ex) {
+          errBox.textContent = (ex && ex.message) || 'تعذر حفظ الرسالة، يرجى المحاولة مجدداً.';
+          errBox.style.display = 'block';
+        }
+      }
+
+      var actionsRow = h('div', { style: 'display:flex; gap:8px; justify-content:flex-start; flex-wrap:wrap; padding-top:10px; border-top:1px solid rgba(203,213,225,0.7);' },
+        h('button', { type: 'button', class: 'btn primary', style: 'background:linear-gradient(135deg,#163B65,#2563EB); color:#FFF; border:none; padding:10px 18px; border-radius:11px; font-weight:800; cursor:pointer;', text: m && m.published_at ? 'حفظ التعديلات' : 'نشر الآن', onclick: function () { handleSave(true); } }),
+        (!m || !m.published_at) ? h('button', { type: 'button', class: 'btn', style: 'background:#EFF6FF; color:#1E40AF; border:1px solid #93C5FD; padding:10px 16px; border-radius:11px; font-weight:800; cursor:pointer;', text: 'حفظ كمسودة', onclick: function () { handleSave(false); } }) : null,
+        h('button', { type: 'button', class: 'btn', style: 'background:#F1F5F9; color:#334155; border:1px solid #CBD5E1; padding:10px 16px; border-radius:11px; font-weight:700; cursor:pointer;', text: 'إلغاء', onclick: closeModal })
+      );
+      card.appendChild(actionsRow);
+      renderDynamicTarget();
     }
 
     function to(r) { return r.audience === 'all' ? 'جميع الأولياء' : r.audience === 'parent' ? 'ولي: ' + nameOf(pars, r.parent_id) : 'أولياء: ' + nameOf(kids, r.child_id); }
