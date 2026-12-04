@@ -1510,50 +1510,62 @@ textarea:focus {
   }
 }
 
-
 /* === DAH CRYSTAL BLUE COMPLETE REDESIGN v7 === */
 :root {
   --dah-crystal-bg: linear-gradient(155deg, #EBF5FF 0%, #F7FBFF 46%, #DFEEFF 100%);
-  --dah-glass-surface: rgba(255, 255, 255, 0.74);
-  --dah-glass-surface-strong: rgba(255, 255, 255, 0.88);
-  --dah-glass-border: rgba(255, 255, 255, 0.90);
-  --dah-glass-rim: rgba(147, 197, 253, 0.44);
+  --dah-glass-surface: rgba(255, 255, 255, 0.80);
+  --dah-glass-border: rgba(255, 255, 255, 0.92);
   --dah-navy: #0F2C59;
   --dah-navy-soft: #1E3A5F;
-  --dah-crystal-blue: #1E64D8;
-  --dah-crystal-sky: #3B96FF;
+  --dah-muted: #475569;
   --dah-primary-grad: linear-gradient(135deg, #154C9A 0%, #1E64D8 52%, #3B96FF 100%);
-  --dah-pill-active: linear-gradient(135deg, rgba(191, 219, 254, 0.86), rgba(224, 242, 254, 0.94));
-  --dah-shadow-glass: 0 14px 38px rgba(15, 44, 89, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.94);
-  --dah-shadow-hover: 0 20px 46px rgba(21, 76, 154, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  --dah-pill-active: linear-gradient(135deg, rgba(191, 219, 254, 0.88), rgba(224, 242, 254, 0.96));
+  --dah-shadow-glass: 0 12px 34px rgba(15, 44, 89, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --dah-shadow-hover: 0 18px 42px rgba(21, 76, 154, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.98);
 }
 
 /* 1. Luminous Crystal Sky Ambient Background */
 html, body {
   background-color: #EEF6FF !important;
   background-image:
-    radial-gradient(circle at 12% 10%, rgba(59, 150, 255, 0.16) 0%, transparent 42%),
-    radial-gradient(circle at 88% 14%, rgba(125, 211, 252, 0.22) 0%, transparent 40%),
-    radial-gradient(circle at 50% 92%, rgba(96, 165, 250, 0.16) 0%, transparent 48%),
+    radial-gradient(circle at 12% 10%, rgba(59, 150, 255, 0.15) 0%, transparent 42%),
+    radial-gradient(circle at 88% 14%, rgba(125, 211, 252, 0.20) 0%, transparent 40%),
+    radial-gradient(circle at 50% 92%, rgba(96, 165, 250, 0.14) 0%, transparent 48%),
     var(--dah-crystal-bg) !important;
   background-attachment: fixed !important;
   color: var(--dah-navy) !important;
   min-height: 100vh;
 }
 
-/* 2. Floating Frosted Crystal Header & Top Navigation */
+/* 2. Floating Frosted Crystal Header — Force Dark Navy Contrast for ALL Header Text */
 header,
 .topbar,
 .top-bar,
 .p-header,
 .m-header,
 .app-header {
-  background: rgba(255, 255, 255, 0.72) !important;
-  backdrop-filter: blur(24px) saturate(1.75) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(1.75) !important;
-  border-bottom: 1px solid rgba(147, 197, 253, 0.45) !important;
-  box-shadow: 0 8px 30px rgba(15, 44, 89, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  background: rgba(255, 255, 255, 0.84) !important;
+  backdrop-filter: blur(22px) saturate(1.7) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.7) !important;
+  border-bottom: 1px solid rgba(147, 197, 253, 0.50) !important;
+  box-shadow: 0 8px 28px rgba(15, 44, 89, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
   color: var(--dah-navy) !important;
+}
+header *,
+.topbar *,
+.top-bar *,
+.p-header *,
+.m-header *,
+.app-header * {
+  color: var(--dah-navy);
+}
+header .muted, .p-header .muted, .topbar .muted,
+header small, .p-header small, .topbar small {
+  color: var(--dah-muted) !important;
+}
+header button.primary, header .btn.primary, header .btn-primary,
+.p-header button.primary, .p-header .btn.primary, .topbar .btn.primary {
+  color: #FFFFFF !important;
 }
 
 /* 3. Frosted Crystal Sidebar & Navigation Pills */
@@ -1562,11 +1574,12 @@ aside,
 .side-nav,
 .drawer,
 nav.nav {
-  background: rgba(255, 255, 255, 0.70) !important;
+  background: rgba(255, 255, 255, 0.78) !important;
   backdrop-filter: blur(22px) saturate(1.65) !important;
   -webkit-backdrop-filter: blur(22px) saturate(1.65) !important;
-  border-left: 1px solid rgba(147, 197, 253, 0.42) !important;
+  border-left: 1px solid rgba(147, 197, 253, 0.44) !important;
   box-shadow: -8px 0 32px rgba(15, 44, 89, 0.06) !important;
+  color: var(--dah-navy) !important;
 }
 
 .nav-item,
@@ -1575,6 +1588,7 @@ nav.nav {
 .p-tabs button,
 .tabs button {
   border-radius: 14px !important;
+  color: var(--dah-navy) !important;
   transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
 }
 
@@ -1583,14 +1597,17 @@ nav.nav {
 .tab-btn.active,
 .p-tabs button.active,
 .tabs button.active {
-  background: var(--dah-pill-active) !important;
-  color: var(--dah-navy) !important;
+  background: var(--dah-primary-grad) !important;
+  color: #FFFFFF !important;
   font-weight: 800 !important;
-  border: 1px solid rgba(59, 150, 255, 0.42) !important;
-  box-shadow: 0 6px 18px rgba(30, 100, 216, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  box-shadow: 0 6px 18px rgba(30, 100, 216, 0.24) !important;
+}
+.nav-item.active *, .side-btn.active *, .tab-btn.active *, .p-tabs button.active *, .tabs button.active * {
+  color: #FFFFFF !important;
 }
 
-/* 4. Luminous Multi-Layer Glass Cards, Hero Panels & Login Cards */
+/* 4. Luminous Multi-Layer Glass Cards & Hero Panels — GUARANTEED DARK READABLE TEXT */
 .card,
 .panel,
 .box,
@@ -1606,65 +1623,94 @@ nav.nav {
 .dah-glass-panel,
 .dah-eval-sched-root,
 .oep-skills-details-box {
-  background: linear-gradient(148deg, rgba(255, 255, 255, 0.84) 0%, rgba(242, 249, 255, 0.72) 100%) !important;
-  backdrop-filter: blur(20px) saturate(1.6) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(1.6) !important;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.90) 0%, rgba(242, 249, 255, 0.80) 100%) !important;
+  backdrop-filter: blur(18px) saturate(1.55) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.55) !important;
   border: 1px solid var(--dah-glass-border) !important;
-  outline: 1px solid rgba(147, 197, 253, 0.30);
+  outline: 1px solid rgba(147, 197, 253, 0.34);
   border-radius: 22px !important;
   box-shadow: var(--dah-shadow-glass) !important;
-  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.26s ease, outline-color 0.26s ease !important;
-  animation: dahFadeUp 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+  color: var(--dah-navy) !important;
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.24s ease !important;
 }
 
-.card:hover,
-.hub-card:hover,
-.center-card:hover,
-.stat-card:hover,
-.kpi-card:hover,
-.p-card:hover {
-  transform: translateY(-2px);
-  outline-color: rgba(59, 150, 255, 0.46);
-  box-shadow: var(--dah-shadow-hover) !important;
+/* Force crisp high-contrast text inside Children Hero & Stat Cards (previously white-on-dark) */
+.children-saas-hero h1,
+.children-saas-hero h2,
+.children-saas-hero h3,
+.children-saas-hero .csh-title,
+.children-saas-hero .csh-stat-val,
+.p-hero h1, .p-hero h2, .p-hero h3 {
+  color: #0F2C59 !important;
+}
+.children-saas-hero p,
+.children-saas-hero .csh-sub,
+.children-saas-hero .csh-stat-lbl,
+.p-hero p {
+  color: #334E6F !important;
+}
+.children-saas-hero .csh-stat-card {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 1px solid rgba(147, 197, 253, 0.55) !important;
+  box-shadow: 0 4px 14px rgba(15, 44, 89, 0.07) !important;
+}
+.children-saas-hero button:not(.primary):not(.btn-primary):not(.danger),
+.children-saas-hero .btn:not(.primary):not(.btn-primary):not(.danger) {
+  background: #FFFFFF !important;
+  color: #0F2C59 !important;
+  border: 1.5px solid rgba(30, 100, 216, 0.32) !important;
+}
+.children-saas-hero button:not(.primary):not(.btn-primary):not(.danger) *,
+.children-saas-hero .btn:not(.primary):not(.btn-primary):not(.danger) * {
+  color: #0F2C59 !important;
 }
 
-/* Staggered Card Entrances */
-.card:nth-child(2), .stat-card:nth-child(2), .hub-card:nth-child(2), .p-card:nth-child(2) { animation-delay: 0.05s; }
-.card:nth-child(3), .stat-card:nth-child(3), .hub-card:nth-child(3), .p-card:nth-child(3) { animation-delay: 0.10s; }
-.card:nth-child(4), .stat-card:nth-child(4), .hub-card:nth-child(4), .p-card:nth-child(4) { animation-delay: 0.15s; }
-
-/* 5. Luminous Crystal Primary & Frosted Secondary Buttons */
+/* 5. Safe Button Contrast — Never Turn Dark/Colored Buttons Invisible */
 .btn.primary,
 button.primary,
 .btn-primary,
-.cta-btn {
+.cta-btn,
+.csh-btn-primary {
   background: var(--dah-primary-grad) !important;
   color: #FFFFFF !important;
-  border: 1px solid rgba(255, 255, 255, 0.35) !important;
-  border-radius: 14px !important;
+  border: 1px solid rgba(255, 255, 255, 0.30) !important;
+  border-radius: 13px !important;
   font-weight: 800 !important;
-  box-shadow: 0 8px 22px rgba(30, 100, 216, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+  box-shadow: 0 8px 20px rgba(30, 100, 216, 0.24) !important;
 }
-.btn.primary:hover:not(:disabled),
-button.primary:hover:not(:disabled),
-.btn-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-  box-shadow: 0 12px 28px rgba(30, 100, 216, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.48) !important;
-  transform: translateY(-1.5px);
+.btn.primary *, button.primary *, .btn-primary *, .cta-btn *, .csh-btn-primary * {
+  color: #FFFFFF !important;
 }
 
-.btn:not(.primary):not(.danger):not(.btn-danger),
-.btn-secondary,
-.btn-ghost {
-  background: rgba(255, 255, 255, 0.78) !important;
-  color: var(--dah-navy) !important;
-  border: 1.5px solid rgba(30, 100, 216, 0.24) !important;
-  border-radius: 13px !important;
-  box-shadow: 0 4px 14px rgba(15, 44, 89, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+.btn.danger, button.danger, .btn-danger {
+  background: linear-gradient(135deg, #B91C1C, #DC2626) !important;
+  color: #FFFFFF !important;
+  border: none !important;
 }
-.btn:not(.primary):not(.danger):not(.btn-danger):hover:not(:disabled) {
-  background: rgba(239, 246, 255, 0.95) !important;
-  border-color: rgba(30, 100, 216, 0.45) !important;
+.btn.danger *, button.danger *, .btn-danger * {
+  color: #FFFFFF !important;
+}
+
+/* Explicitly ensure secondary/ghost/outline/table buttons always have crisp dark navy text */
+.btn-secondary,
+.btn-ghost,
+.btn-light,
+.rbtn,
+table .btn:not(.primary):not(.danger):not(.btn-primary):not(.btn-danger),
+.card .btn:not(.primary):not(.danger):not(.btn-primary):not(.btn-danger):not(.btn-wa) {
+  background: #FFFFFF !important;
+  color: #0F2C59 !important;
+  border: 1.5px solid rgba(30, 100, 216, 0.28) !important;
+  border-radius: 11px !important;
+  font-weight: 700 !important;
+}
+.btn-secondary *,
+.btn-ghost *,
+.btn-light *,
+.rbtn *,
+table .btn:not(.primary):not(.danger):not(.btn-primary):not(.btn-danger) *,
+.card .btn:not(.primary):not(.danger):not(.btn-primary):not(.btn-danger):not(.btn-wa) * {
+  color: #0F2C59 !important;
 }
 
 /* 6. Frosted Crystal Form Controls & Modals */
@@ -1674,42 +1720,37 @@ input[type="password"],
 input[type="search"],
 input[type="date"],
 input[type="time"],
+input[type="datetime-local"],
 input[type="number"],
 select,
 textarea {
-  background: rgba(255, 255, 255, 0.88) !important;
-  border: 1.5px solid rgba(147, 197, 253, 0.55) !important;
-  border-radius: 13px !important;
-  color: var(--dah-navy) !important;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease !important;
+  background: #FFFFFF !important;
+  border: 1.5px solid rgba(147, 197, 253, 0.65) !important;
+  border-radius: 12px !important;
+  color: #0F2C59 !important;
 }
 
 .modal-card,
 .modal-box,
 .dialog-card,
 .dah-glass-modal {
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.95), rgba(240, 248, 255, 0.92)) !important;
-  backdrop-filter: blur(24px) saturate(1.7) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(1.7) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.92) !important;
-  border-radius: 24px !important;
-  box-shadow: 0 28px 68px rgba(15, 44, 89, 0.22) !important;
-  animation: dahScaleIn 0.26s cubic-bezier(0.16, 1, 0.3, 1) both;
+  background: rgba(255, 255, 255, 0.97) !important;
+  backdrop-filter: blur(22px) saturate(1.6) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(1.6) !important;
+  border: 1.5px solid rgba(147, 197, 253, 0.55) !important;
+  border-radius: 22px !important;
+  box-shadow: 0 26px 64px rgba(15, 44, 89, 0.22) !important;
+  color: #0F2C59 !important;
 }
 
 /* 7. Clean Institutional Tables */
-table:not(.dah-baseline-table) {
-  border-radius: 14px;
-  overflow: hidden;
-}
 table:not(.dah-baseline-table) thead th {
   background: linear-gradient(135deg, #123A70, #1D56A5) !important;
   color: #FFFFFF !important;
   font-weight: 800 !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
 }
-table:not(.dah-baseline-table) tbody tr:hover td {
-  background: rgba(219, 234, 254, 0.28) !important;
+table:not(.dah-baseline-table) tbody td {
+  color: #0F2C59 !important;
 }
 
 /* 8. Independent Refined Mobile Experience */
@@ -1720,13 +1761,9 @@ table:not(.dah-baseline-table) tbody tr:hover td {
   }
   .bottom-nav,
   .mobile-nav {
-    background: rgba(255, 255, 255, 0.84) !important;
-    backdrop-filter: blur(22px) saturate(1.8) !important;
-    -webkit-backdrop-filter: blur(22px) saturate(1.8) !important;
-    border-top: 1px solid rgba(147, 197, 253, 0.5) !important;
-    box-shadow: 0 -8px 28px rgba(15, 44, 89, 0.09) !important;
-  }
-  button, .btn {
-    min-height: 40px;
+    background: rgba(255, 255, 255, 0.90) !important;
+    backdrop-filter: blur(20px) !important;
+    -webkit-backdrop-filter: blur(20px) !important;
+    border-top: 1px solid rgba(147, 197, 253, 0.55) !important;
   }
 }

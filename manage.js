@@ -13719,28 +13719,253 @@
     var kidOpts = kids.map(function (k) { return [k.id, (k.membership_no ? ('[' + k.membership_no + '] ') : '') + k.full_name]; });
 
     function edit(a) {
-      return openForm({
-        title: a ? 'تعديل موعد' : 'إضافة موعد أو نشاط جديد', values: a || { audience: 'all', status: 'scheduled' },
-        fields: [
-          { k: 'title', label: 'عنوان الموعد / النشاط', req: true, max: 150 },
-          { k: 'starts_at', label: 'تاريخ ووقت البدء', type: 'datetime', req: true },
-          { k: 'ends_at', label: 'تاريخ ووقت الانتهاء (اختياري)', type: 'datetime' },
-          { k: 'location', label: 'المكان (مثال: قاعة الأنشطة، المركز الرئيسي)', max: 150 },
-          { k: 'audience', label: 'المعنيون بالموعد', type: 'select', opts: [['all', 'جميع أولياء المركز'], ['child', 'أولياء طفل محدّد']], req: true },
-          { k: 'child_id', label: 'الطفل المعني', type: 'select', opts: kidOpts, req: true, showIf: function (x) { return x.audience === 'child'; } },
-          { k: 'description', label: 'تفاصيل وإرشادات إضافية', type: 'textarea', max: 2000 },
-          { k: 'status', label: 'الحالة', type: 'select', opts: [['scheduled', 'قائم / مبرمج'], ['cancelled', 'ملغى']], req: true }
-        ],
-        onSubmit: async function (x) {
-          if (x.ends_at && x.ends_at < x.starts_at) throw new Error('وقت الانتهاء يجب أن يكون بعد وقت البدء.');
-          var body = {
-            title: x.title, starts_at: x.starts_at, ends_at: x.ends_at || null, location: x.location || null,
-            audience: x.audience, child_id: x.audience === 'child' ? x.child_id : null, description: x.description || null, status: x.status
-          };
-          if (a) await C.rest('PATCH', '/appointments?id=eq.' + uid(a.id), body); else await C.rest('POST', '/appointments', body);
-          bust(); toast('تم حفظ الموعد بنجاح.', 'ok'); go('appts');
-        }
+      var kid0 = a && a.child_id ? kids.filter(function (k) { return k.id === a.child_id; })[0] : null;
+      var toLocalDt = function (iso) {
+        if (!iso) return '';
+        var dObj = new Date(iso);
+        if (isNaN(dObj.getTime())) return String(iso).slice(0, 16);
+        var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+        return dObj.getFullYear() + '-' + pad(dObj.getMonth() + 1) + '-' + pad(dObj.getDate()) + 'T' + pad(dObj.getHours()) + ':' + pad(dObj.getMinutes());
+      };
+      var state = {
+        mode: a ? (a.audience === 'all' ? 'all' : 'single_parent') : 'all',
+        sectionId: kid0 ? String(kid0.section_id || '') : '',
+        childId: kid0 ? String(kid0.id || '') : '',
+        selectedSections: {},
+        title: (a && a.title) || '',
+        starts_at: toLocalDt(a && a.starts_at),
+        ends_at: toLocalDt(a && a.ends_at),
+        description: (a && a.description) || '',
+        status: (a && a.status) || 'scheduled'
+      };
+
+      var overlay = h('div', {
+        class: 'dah-appt-modal-backdrop',
+        style: 'position:fixed; inset:0; z-index:9999; background:rgba(15,35,66,0.48); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;'
       });
+      var card = h('div', {
+        class: 'dah-glass-modal',
+        style: 'width:100%; max-width:580px; max-height:92vh; overflow-y:auto; background:#FFFFFF; border:1.5px solid rgba(147,197,253,0.65); border-radius:20px; box-shadow:0 24px 64px rgba(15,35,66,0.24); padding:22px 22px 18px; direction:rtl; color:#0F2C59;'
+      });
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+
+      function closeModal() {
+        if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      }
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) closeModal(); });
+
+      card.appendChild(h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid #E2E8F0;' },
+        h('div', null,
+          h('h3', { style: 'margin:0; font-size:17px; font-weight:900; color:#0F2C59;', text: a ? 'تعديل موعد' : 'إرسال موعد جديد للأولياء' }),
+          h('div', { style: 'font-size:12px; color:#475569; margin-top:2px;', text: 'اختر المستلمين أولاً، ثم حدّد موضوع الموعد وتوقيت البداية والنهاية.' })
+        ),
+        h('button', { type: 'button', style: 'background:#F1F5F9; border:1px solid #CBD5E1; color:#0F2C59; width:34px; height:34px; border-radius:10px; font-weight:800; cursor:pointer;', text: '✕', onclick: closeModal })
+      ));
+
+      // Step 1: Audience (All / Single Parent / Sections)
+      var audWrap = h('div', { style: 'margin-bottom:14px;' });
+      audWrap.appendChild(h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:8px;', text: '1. لمن يُوجَّه هذا الموعد؟ *' }));
+      var audGrid = h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px;' });
+      var modeDefs = [
+        { id: 'all', title: 'لكل الأولياء (جماعي)', sub: 'يظهر لجميع الأولياء' },
+        { id: 'single_parent', title: 'لولي معيّن', sub: 'اختيار القسم ثم الطالب' },
+        { id: 'sections', title: 'لأقسام محددة', sub: 'اختيار قسم أو أكثر' }
+      ];
+      var modeBtns = {};
+      modeDefs.forEach(function (md) {
+        var b = h('button', {
+          type: 'button',
+          style: 'text-align:right; padding:10px 12px; border-radius:12px; border:1.5px solid #CBD5E1; background:#F8FAFC; color:#0F2C59; cursor:pointer;'
+        },
+          h('div', { style: 'font-size:13px; font-weight:800; color:#0F2C59;', text: md.title }),
+          h('div', { style: 'font-size:11px; color:#475569; margin-top:2px;', text: md.sub })
+        );
+        b.onclick = function () { state.mode = md.id; renderDynamicTarget(); };
+        modeBtns[md.id] = b;
+        audGrid.appendChild(b);
+      });
+      audWrap.appendChild(audGrid);
+      card.appendChild(audWrap);
+
+      var targetBox = h('div', { style: 'margin-bottom:14px;' });
+      card.appendChild(targetBox);
+
+      // Step 2: Subject
+      var titleInput = h('input', {
+        type: 'text', maxlength: '150', value: state.title,
+        placeholder: 'مثال: موعد لقاء التقييم الفردي للثلاثي الأول...',
+        style: 'width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13.5px; font-family:inherit; background:#FFF; color:#0F2C59;'
+      });
+      card.appendChild(h('div', { style: 'margin-bottom:12px;' },
+        h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: '2. موضوع الموعد *' }),
+        titleInput
+      ));
+
+      // Step 3: Start & End Date/Time (NO Location!)
+      var startsInput = h('input', {
+        type: 'datetime-local', value: state.starts_at,
+        style: 'width:100%; box-sizing:border-box; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13px; background:#FFF; color:#0F2C59;'
+      });
+      var endsInput = h('input', {
+        type: 'datetime-local', value: state.ends_at,
+        style: 'width:100%; box-sizing:border-box; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13px; background:#FFF; color:#0F2C59;'
+      });
+      card.appendChild(h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:12px;' },
+        h('div', null,
+          h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: '3. بداية الموعد *' }),
+          startsInput
+        ),
+        h('div', null,
+          h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: '4. نهاية الموعد (اختياري)' }),
+          endsInput
+        )
+      ));
+
+      var descInput = h('textarea', {
+        rows: '3', maxlength: '2000', placeholder: 'تفاصيل أو ملاحظات إضافية للولي (اختياري)...',
+        style: 'width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13px; font-family:inherit; background:#FFF; color:#0F2C59; resize:vertical;'
+      });
+      descInput.value = state.description;
+      card.appendChild(h('div', { style: 'margin-bottom:14px;' },
+        h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: 'تفاصيل إضافية (اختياري)' }),
+        descInput
+      ));
+
+      var errBox = h('div', { style: 'display:none; margin-bottom:12px; padding:9px 12px; border-radius:10px; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; font-size:12.5px; font-weight:700;' });
+      card.appendChild(errBox);
+
+      function renderDynamicTarget() {
+        Object.keys(modeBtns).forEach(function (k) {
+          var active = (k === state.mode);
+          modeBtns[k].style.borderColor = active ? '#2563EB' : '#CBD5E1';
+          modeBtns[k].style.background = active ? '#DBEAFE' : '#F8FAFC';
+        });
+        targetBox.innerHTML = '';
+
+        if (state.mode === 'all') {
+          targetBox.appendChild(h('div', {
+            style: 'padding:10px 12px; border-radius:11px; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; font-size:12.5px; font-weight:700;',
+            text: 'سيظهر هذا الموعد لجميع الأولياء في فضاء الأولياء.'
+          }));
+          return;
+        }
+
+        if (state.mode === 'single_parent') {
+          var box = h('div', { style: 'padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1; display:grid; gap:10px;' });
+          var secSel = h('select', { style: 'width:100%; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:10px; font-size:13px; background:#FFF; color:#0F2C59;' });
+          secSel.appendChild(h('option', { value: '', text: '— اختر القسم أولاً —' }));
+          sections.forEach(function (s) {
+            var o = h('option', { value: String(s.id), text: s.name });
+            if (String(s.id) === String(state.sectionId)) o.selected = true;
+            secSel.appendChild(o);
+          });
+          var kidSel = h('select', { style: 'width:100%; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:10px; font-size:13px; background:#FFF; color:#0F2C59;' });
+          function fillKids() {
+            kidSel.innerHTML = '';
+            var flt = state.sectionId ? kids.filter(function (k) { return String(k.section_id) === String(state.sectionId); }) : [];
+            if (!state.sectionId) {
+              kidSel.appendChild(h('option', { value: '', text: '— اختر القسم أولاً لعرض الطلبة —' }));
+              kidSel.disabled = true;
+              return;
+            }
+            kidSel.disabled = false;
+            kidSel.appendChild(h('option', { value: '', text: flt.length ? '— اختر الطالب —' : 'لا يوجد طلبة في هذا القسم' }));
+            flt.forEach(function (k) {
+              var o = h('option', { value: String(k.id), text: (k.membership_no ? '[' + k.membership_no + '] ' : '') + k.full_name });
+              if (String(k.id) === String(state.childId)) o.selected = true;
+              kidSel.appendChild(o);
+            });
+          }
+          secSel.onchange = function () { state.sectionId = secSel.value; state.childId = ''; fillKids(); };
+          kidSel.onchange = function () { state.childId = kidSel.value; };
+          fillKids();
+          box.appendChild(h('div', null, h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#0F2C59; margin-bottom:4px;', text: 'القسم / الفوج *' }), secSel));
+          box.appendChild(h('div', null, h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#0F2C59; margin-bottom:4px;', text: 'الطالب (يصل الموعد لوليّه مباشرة) *' }), kidSel));
+          targetBox.appendChild(box);
+          return;
+        }
+
+        if (state.mode === 'sections') {
+          var boxS = h('div', { style: 'padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1;' });
+          boxS.appendChild(h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;' },
+            h('span', { style: 'font-size:12.5px; font-weight:800; color:#0F2C59;', text: 'اختر الأقسام المستهدفة *' }),
+            h('div', { style: 'display:flex; gap:6px;' },
+              h('button', { type: 'button', style: 'padding:4px 9px; border-radius:8px; border:1px solid #93C5FD; background:#EFF6FF; color:#1E40AF; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'تحديد الكل', onclick: function () { sections.forEach(function (s) { state.selectedSections[String(s.id)] = true; }); renderDynamicTarget(); } }),
+              h('button', { type: 'button', style: 'padding:4px 9px; border-radius:8px; border:1px solid #CBD5E1; background:#FFF; color:#475569; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'إلغاء التحديد', onclick: function () { state.selectedSections = {}; renderDynamicTarget(); } })
+            )
+          ));
+          var chips = h('div', { style: 'display:flex; flex-wrap:wrap; gap:7px;' });
+          var cnt = 0;
+          sections.forEach(function (s) {
+            var sid = String(s.id);
+            var on = !!state.selectedSections[sid];
+            var kCnt = kids.filter(function (k) { return String(k.section_id) === sid; }).length;
+            if (on) cnt += kCnt;
+            var chip = h('label', { style: 'display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:10px; cursor:pointer; font-size:12.5px; font-weight:700; border:1.5px solid ' + (on ? '#2563EB' : '#CBD5E1') + '; background:' + (on ? '#DBEAFE' : '#FFF') + '; color:#0F2C59;' });
+            var cb = h('input', { type: 'checkbox' });
+            cb.checked = on;
+            cb.onchange = function () { state.selectedSections[sid] = cb.checked; renderDynamicTarget(); };
+            chip.appendChild(cb);
+            chip.appendChild(h('span', { text: s.name + ' (' + kCnt + ')' }));
+            chips.appendChild(chip);
+          });
+          boxS.appendChild(chips);
+          boxS.appendChild(h('div', { style: 'margin-top:8px; font-size:12px; color:#1E40AF; font-weight:700;', text: 'إجمالي الطلبة المستهدفين: ' + cnt + ' طالب' }));
+          targetBox.appendChild(boxS);
+        }
+      }
+
+      async function handleSubmit() {
+        errBox.style.display = 'none';
+        var titleVal = String(titleInput.value || '').trim();
+        var startsVal = String(startsInput.value || '').trim();
+        var endsVal = String(endsInput.value || '').trim();
+        var descVal = String(descInput.value || '').trim() || null;
+
+        if (!titleVal) { errBox.textContent = 'يرجى كتابة موضوع الموعد.'; errBox.style.display = 'block'; return; }
+        if (!startsVal) { errBox.textContent = 'يرجى تحديد تاريخ ووقت بداية الموعد.'; errBox.style.display = 'block'; return; }
+        if (endsVal && endsVal < startsVal) { errBox.textContent = 'وقت نهاية الموعد يجب أن يكون بعد وقت البداية.'; errBox.style.display = 'block'; return; }
+
+        var startsIso = new Date(startsVal).toISOString();
+        var endsIso = endsVal ? new Date(endsVal).toISOString() : null;
+
+        try {
+          if (state.mode === 'all') {
+            var pAll = { title: titleVal, starts_at: startsIso, ends_at: endsIso, location: null, audience: 'all', child_id: null, description: descVal, status: state.status || 'scheduled' };
+            if (a) await C.rest('PATCH', '/appointments?id=eq.' + uid(a.id), pAll);
+            else await C.rest('POST', '/appointments', pAll);
+          } else if (state.mode === 'single_parent') {
+            if (!state.sectionId) { errBox.textContent = 'يرجى اختيار القسم أولاً.'; errBox.style.display = 'block'; return; }
+            if (!state.childId) { errBox.textContent = 'يرجى اختيار الطالب.'; errBox.style.display = 'block'; return; }
+            var pOne = { title: titleVal, starts_at: startsIso, ends_at: endsIso, location: null, audience: 'child', child_id: state.childId, description: descVal, status: state.status || 'scheduled' };
+            if (a) await C.rest('PATCH', '/appointments?id=eq.' + uid(a.id), pOne);
+            else await C.rest('POST', '/appointments', pOne);
+          } else if (state.mode === 'sections') {
+            var chosen = Object.keys(state.selectedSections).filter(function (id) { return state.selectedSections[id]; });
+            if (!chosen.length) { errBox.textContent = 'يرجى اختيار قسم واحد على الأقل.'; errBox.style.display = 'block'; return; }
+            var tKids = kids.filter(function (k) { return chosen.indexOf(String(k.section_id)) >= 0; });
+            if (!tKids.length) { errBox.textContent = 'لا يوجد طلبة مسجلون في الأقسام المختارة.'; errBox.style.display = 'block'; return; }
+            var batch = tKids.map(function (k) {
+              return { title: titleVal, starts_at: startsIso, ends_at: endsIso, location: null, audience: 'child', child_id: k.id, description: descVal, status: 'scheduled' };
+            });
+            await C.rest('POST', '/appointments', batch);
+          }
+          closeModal();
+          bust();
+          toast('تم حفظ وإرسال الموعد بنجاح.', 'ok');
+          go('appts');
+        } catch (ex) {
+          errBox.textContent = (ex && ex.message) || 'تعذر حفظ الموعد.';
+          errBox.style.display = 'block';
+        }
+      }
+
+      card.appendChild(h('div', { style: 'display:flex; gap:8px; padding-top:10px; border-top:1px solid #E2E8F0;' },
+        h('button', { type: 'button', class: 'btn primary', style: 'background:linear-gradient(135deg,#154C9A,#2575EB); color:#FFF; border:none; padding:10px 20px; border-radius:11px; font-weight:800; cursor:pointer;', text: 'حفظ وإرسال الموعد', onclick: handleSubmit }),
+        h('button', { type: 'button', class: 'btn', style: 'background:#F1F5F9; color:#0F2C59; border:1px solid #CBD5E1; padding:10px 16px; border-radius:11px; font-weight:700; cursor:pointer;', text: 'إلغاء', onclick: closeModal })
+      ));
+      renderDynamicTarget();
     }
 
     listView(v, {

@@ -230,7 +230,7 @@
 
     var creds = [
       { y: 384, lbl: 'اسم المستخدم', val: String(opts.username || opts.parentUsername || '—').trim() },
-      { y: 470, lbl: 'كلمة المرور', val: String(opts.password || opts.parentPassword || '—').trim() }
+      { y: 470, lbl: 'كلمة المرور', val: String(opts.password || opts.password_hint || opts.parentPassword || '—').trim() }
     ];
     creds.forEach(function (c) {
       ctx.save();
@@ -292,12 +292,12 @@
 
     var dataUrl = cv.toDataURL('image/jpeg', 0.94);
     var b64 = dataUrl.split(',')[1] || '';
-    return { jpeg: b64, url: dataUrl, width: W, height: H };
+    return { jpeg: dataUrl, url: dataUrl, rawBase64: b64, width: W, height: H };
   }
 
   function download(card, filename) {
     var a = document.createElement('a');
-    a.href = card.url;
+    a.href = (typeof card === 'string') ? card : (card && (card.url || card.jpeg));
     a.download = filename || 'card.jpg';
     document.body.appendChild(a);
     a.click();
@@ -306,7 +306,7 @@
 
   function toPdf(card) {
     if (!root.DE_PDF || typeof root.DE_PDF.fromJpeg !== 'function') throw new Error('مكوّن PDF غير محمّل.');
-    return root.DE_PDF.fromJpeg(card.jpeg, card.width, card.height, { mmW: 85.6, mmH: 54 });
+    return root.DE_PDF.fromJpeg(card.rawBase64 || String(card.jpeg || '').replace(/^data:image\/jpeg;base64,/, ''), card.width, card.height, { mmW: 85.6, mmH: 54 });
   }
 
   function printCard(cardUrl) {
