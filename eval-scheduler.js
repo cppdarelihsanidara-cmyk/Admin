@@ -831,7 +831,15 @@
           style: 'padding:8px 14px; border-radius:10px; border:none; background:#2563EB; color:#FFF; font-size:12.5px; font-weight:800; cursor:pointer;',
           text: 'إرسال عبر WhatsApp للمعتمدة' + (selKeys.length ? (' (' + selKeys.length + ')') : ''),
           onclick: async function () {
-            var ok = await ask({ title: 'تأكيد إرسال دعوات WhatsApp', msg: 'سيتم إرسال قالب dah_evaluation_meeting للمواعيد المعتمدة فقط دون تكرار. هل تتابع؟', ok: 'إرسال الآن' });
+            var targetList = selKeys.length
+              ? state.appointments.filter(function (x) { return !!state.selectedIds[x.id]; })
+              : state.appointments;
+            var approvedCount = targetList.filter(function (x) { return x.status === 'approved' || x.whatsapp_status === 'failed'; }).length;
+            if (!approvedCount) {
+              toast('يرجى الضغط على زر «اعتماد جميع المواعيد غير المعتمدة» أولاً قبل الإرسال عبر WhatsApp.', 'err');
+              return;
+            }
+            var ok = await ask({ title: 'تأكيد إرسال دعوات WhatsApp', msg: 'سيتم إرسال قالب dah_evaluation_meeting لعدد ' + approvedCount + ' موعد معتمد. هل تتابع؟', ok: 'إرسال الآن' });
             if (!ok) return;
             var res = await dispatchInvites(state.appointments, selKeys.length ? selKeys : null, async function (payload, a) {
               if (ctx.C && typeof ctx.C.fn === 'function') {
@@ -839,7 +847,8 @@
               }
               return { ok: false, error: 'دالة send-whatsapp غير متاحة في هذه الجلسة.' };
             });
-            toast('تم الإرسال: ' + res.sent + ' | فشل: ' + res.failed + ' | تم التخطي: ' + res.skipped, res.failed ? 'err' : 'ok');
+            var errDetail = (res.errors && res.errors.length) ? (' — السبب: ' + res.errors[0].error) : '';
+            toast('تم الإرسال: ' + res.sent + ' | فشل: ' + res.failed + ' | تم التخطي: ' + res.skipped + errDetail, res.failed ? 'err' : 'ok');
             renderAll();
           }
         }),
@@ -963,6 +972,9 @@
             )
           )
         );
+        if (a.whatsapp_status === 'failed' && a.whatsapp_error) {
+          card.appendChild(h('div', { style: 'font-size:12px; color:#991B1B; background:#FEF2F2; border:1px solid #FCA5A5; padding:6px 10px; border-radius:8px; font-weight:700;', text: 'سبب فشل الإرسال: ' + a.whatsapp_error }));
+        }
         if (a.status === 'cancelled' && a.needs_parent_cancel_notice) {
           card.appendChild(h('div', { style: 'font-size:11.5px; color:#991B1B; font-weight:700;', text: '⚠ تم إرسال دعوة WhatsApp مسبقًا — يحتاج الولي إلى إشعار منفصل بالإلغاء.' }));
         }
