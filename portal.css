@@ -40,8 +40,8 @@
   --danger: #DC2626;
   --danger-soft: #FEF2F2;
   --danger-border: #FECACA;
-  --warn: #D97706;
-  --warn-soft: #FFFBEB;
+  --warn: #1D4ED8;
+  --warn-soft: #EFF6FF;
   --warn-border: #FDE68A;
 
   /* الظلال والأبعاد */
@@ -2772,11 +2772,11 @@ body {
 .pm-counter-label { font-size: 0.76rem; color: #CBD5E1; margin-top: 2px; display: block; }
 
 .pm-alert-banner {
-  background: #FFFBEB; border: 1px solid #FDE68A; border-right: 4px solid var(--de-accent-gold);
+  background: #EFF6FF; border: 1px solid #FDE68A; border-right: 4px solid var(--de-accent-gold);
   border-radius: var(--de-radius-md); padding: 14px 18px; margin-bottom: 20px;
   display: flex; align-items: center; justify-content: space-between; gap: 12px; box-shadow: var(--de-shadow-sm);
 }
-.pm-alert-banner-content { display: flex; align-items: center; gap: 10px; color: #92400E; font-size: 0.9rem; font-weight: 600; }
+.pm-alert-banner-content { display: flex; align-items: center; gap: 10px; color: #1E3A8A; font-size: 0.9rem; font-weight: 600; }
 .pm-alert-btn { background: var(--de-accent-gold); color: #FFFFFF; border: none; padding: 6px 14px; border-radius: 8px; font-size: 0.8rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 
 .pm-nav-tabs { display: flex; gap: 8px; margin-bottom: 24px; overflow-x: auto; padding: 4px 2px; scrollbar-width: none; }
@@ -2982,7 +2982,7 @@ body {
 .oep-scorecard-table th, .oep-scorecard-table td { border: 1px solid #000000; padding: 6px 10px; text-align: center; font-size: 0.85rem; }
 .oep-scorecard-table th { background-color: #F1F5F9; font-weight: 800; color: #0F172A; }
 .oep-scorecard-table td:first-child { text-align: right; font-weight: 700; }
-.oep-scorecard-table tr.total-row td { background-color: #FEF3C7; font-weight: 800; color: #92400E; }
+.oep-scorecard-table tr.total-row td { background-color: #DBEAFE; font-weight: 800; color: #1E3A8A; }
 .oep-overall-score-banner {
   background: linear-gradient(135deg, #123E73 0%, #245A91 100%);
   color: #FFFFFF; border: 1.5px solid #000000; border-radius: 4px;
@@ -3147,7 +3147,7 @@ body {
 
 .oep-report-selector-row.is-active {
   background: #FEFCE8 !important;
-  border-color: #D97706 !important;
+  border-color: #1D4ED8 !important;
   box-shadow: 0 3px 10px rgba(217, 119, 6, 0.12) !important;
 }
 

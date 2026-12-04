@@ -1767,3 +1767,46 @@ table:not(.dah-baseline-table) tbody td {
     border-top: 1px solid rgba(147, 197, 253, 0.55) !important;
   }
 }
+
+
+/* === DAH ZERO-YELLOW & CONTRAST v9 === */
+/* Zero yellow/beige/gold in Parents drawer, center badges, PWA banner, and section pills */
+.drawer, .p-drawer, .mobile-drawer, .side-drawer {
+  background: linear-gradient(160deg, #F4F9FF 0%, #EAF3FF 100%) !important;
+  color: #0F2C59 !important;
+}
+.drawer-center-badge, .p-center-badge, .center-pill, .badge-gold, .btn.gold, .btn-gold {
+  background: linear-gradient(135deg, #154C9A 0%, #2575EB 100%) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+}
+.drawer-center-badge *, .p-center-badge *, .btn.gold *, .btn-gold * {
+  color: #FFFFFF !important;
+}
+.pwa-install-banner, .install-banner, .pwa-banner {
+  background: linear-gradient(135deg, #EFF6FF, #DBEAFE) !important;
+  border-color: #93C5FD !important;
+  color: #0F2C59 !important;
+}
+.pwa-install-banner button, .install-banner button {
+  background: linear-gradient(135deg, #154C9A, #2575EB) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+}
+/* Crisp contrast for child number & section pills under center badge in Parents drawer */
+.drawer-child-meta, .drawer-child-meta *, .p-child-meta, .p-child-meta *,
+.child-meta-pill, .sec-pill, .badge-sec, .tag-sec {
+  background: #E0F2FE !important;
+  color: #0F2C59 !important;
+  border: 1px solid #93C5FD !important;
+  font-weight: 800 !important;
+}
+/* Fix dark buttons (like تغيير القسم) so their text is ALWAYS white & readable */
+.btn.navy, .btn-navy, .btn.dark, .btn-dark, .btn.info, .btn-info, .btn.accent, .btn-accent,
+button[style*="background:#163B65"], button[style*="background: #163B65"],
+button[style*="background:#14264C"], button[style*="background:#0F2C59"] {
+  color: #FFFFFF !important;
+}
+.btn.navy *, .btn-navy *, .btn.dark *, .btn-dark *, .btn.info *, .btn-info *, .btn.accent *, .btn-accent * {
+  color: #FFFFFF !important;
+}

@@ -141,11 +141,18 @@
     ctx.restore();
 
     if (logo && (logo.naturalWidth || logo.width)) {
+      var lw = logo.naturalWidth || logo.width;
+      var lh = logo.naturalHeight || logo.height || lw;
+      var innerR = cr - 12;
+      var maxBox = innerR * 1.88;
+      var scale = Math.min(maxBox / lw, maxBox / lh);
+      var dw = lw * scale;
+      var dh = lh * scale;
       ctx.save();
       ctx.beginPath();
-      ctx.arc(cx, cy, cr - 6, 0, Math.PI * 2);
+      ctx.arc(cx, cy, cr - 5, 0, Math.PI * 2);
       ctx.clip();
-      ctx.drawImage(logo, cx - (cr - 6), cy - (cr - 6), (cr - 6) * 2, (cr - 6) * 2);
+      ctx.drawImage(logo, cx - dw / 2, cy - dh / 2, dw, dh);
       ctx.restore();
     }
 

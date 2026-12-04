@@ -1947,7 +1947,7 @@ table.sheet tbody tr:hover, table.tbl tbody tr:hover {
 }
 
 .arch-auto-banner {
-  background: linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%);
+  background: linear-gradient(135deg, #EFF6FF 0%, #DBEAFE 100%);
   border: 1px solid #FDE68A;
   border-right: 4px solid #B4873A;
   border-radius: 12px;
@@ -1961,7 +1961,7 @@ table.sheet tbody tr:hover, table.tbl tbody tr:hover {
 
 .arch-auto-title {
   font-weight: 700;
-  color: #92400E;
+  color: #1E3A8A;
   font-size: 0.95rem;
   margin-bottom: 3px;
 }
@@ -2068,7 +2068,7 @@ table.sheet tbody tr:hover, table.tbl tbody tr:hover {
 
 .att-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: .76rem; border: 1px solid; }
 .att-badge.sending { background: #DBEAFE; color: #1E40AF; border-color: #93C5FD; }
-.att-badge.sent { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
+.att-badge.sent { background: #DBEAFE; color: #1E3A8A; border-color: #93C5FD; }
 .att-badge.delivered { background: #D1FAE5; color: #065F46; border-color: #93C5FD; }
 .att-badge.read { background: #BFDBFE; color: #163B65; border-color: #60A5FA; }
 .att-badge.failed { background: #FEE2E2; color: #991B1B; border-color: #FCA5A5; }
@@ -2108,7 +2108,7 @@ table.sheet tbody tr:hover, table.tbl tbody tr:hover {
 .att-diag span { color: var(--muted); }
 .att-diag.ok { border-inline-start-color: #2563EB; background: #EAF4FF; }
 .att-diag.bad { border-inline-start-color: #DC2626; background: #FEF2F2; }
-.att-diag.warn { border-inline-start-color: #D97706; background: #FFFBEB; }
+.att-diag.warn { border-inline-start-color: #1D4ED8; background: #EFF6FF; }
 .att-subhead { margin: 12px 0 6px; color: var(--navy); font-size: .95rem; }
 @media (min-width: 720px) { .att-herotools { align-items: flex-end; } }
 
@@ -4035,7 +4035,7 @@ body {
 
 .dsl-icon.ok { background: #EAF4FF; color: #2563EB; }
 .dsl-icon.info { background: #E0F2FE; color: #0284C7; }
-.dsl-icon.gold { background: #FEF3C7; color: #D97706; }
+.dsl-icon.gold { background: #DBEAFE; color: #1D4ED8; }
 
 .dsl-num {
   font-size: 1.7rem;
@@ -4466,7 +4466,7 @@ body {
 
 .oep-report-selector-row.is-active {
   background: #FEFCE8 !important;
-  border-color: #D97706 !important;
+  border-color: #1D4ED8 !important;
   box-shadow: 0 3px 10px rgba(217, 119, 6, 0.12) !important;
 }
 
@@ -5748,7 +5748,7 @@ html, body {
 }
 .dah-qual-v2-dom-card.d2 { border-left-color: #B91C1C; }
 .dah-qual-v2-dom-card.d3 { border-left-color: #0284C7; }
-.dah-qual-v2-dom-card.d4 { border-left-color: #D97706; }
+.dah-qual-v2-dom-card.d4 { border-left-color: #1D4ED8; }
 .dah-qual-v2-dom-card.d5 { border-left-color: #2563EB; }
 .dah-qual-v2-dom-card.d6 { border-left-color: #334155; }
 .dah-qual-v2-dom-hdr {

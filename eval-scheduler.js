@@ -17,7 +17,7 @@
   ];
 
   var APPT_STATUS_META = {
-    draft:     { label: 'غير معتمد (مسودة)', bg: '#FEF3C7', color: '#92400E', border: '#FCD34D' },
+    draft:     { label: 'غير معتمد (مسودة)', bg: '#DBEAFE', color: '#1E3A8A', border: '#93C5FD' },
     approved:  { label: 'معتمد',             bg: '#DBEAFE', color: '#1E40AF', border: '#93C5FD' },
     sent:      { label: 'تم إرسال الدعوة',    bg: '#E0F2FE', color: '#0369A1', border: '#7DD3FC' },
     confirmed: { label: 'مؤكد من الولي',      bg: '#DCFCE7', color: '#166534', border: '#86EFAC' },
@@ -26,7 +26,7 @@
 
   var WA_STATUS_META = {
     not_sent:  { label: 'لم يتم الإرسال', bg: '#F1F5F9', color: '#475569' },
-    sending:   { label: 'جارٍ الإرسال',    bg: '#FEF3C7', color: '#92400E' },
+    sending:   { label: 'جارٍ الإرسال',    bg: '#DBEAFE', color: '#1E3A8A' },
     sent:      { label: 'تم الإرسال',      bg: '#DBEAFE', color: '#1E40AF' },
     delivered: { label: 'تم التسليم',      bg: '#E0F2FE', color: '#0369A1' },
     read:      { label: 'تمت القراءة',     bg: '#DCFCE7', color: '#166534' },
@@ -777,7 +777,7 @@
     function renderReviewTab() {
       // Unscheduled overflow alert
       if (state.unscheduled.length) {
-        var uBox = h('div', { style: 'margin-bottom:14px; padding:12px 14px; border-radius:13px; background:#FFFBEB; border:1.5px solid #FCD34D; color:#92400E;' },
+        var uBox = h('div', { style: 'margin-bottom:14px; padding:12px 14px; border-radius:13px; background:#EFF6FF; border:1.5px solid #93C5FD; color:#1E3A8A;' },
           h('div', { style: 'font-weight:900; font-size:13.5px; margin-bottom:6px;', text: 'أطفال لم يحصلوا على موعد لعدم كفاية الفترات (' + state.unscheduled.length + '):' })
         );
         state.unscheduled.forEach(function (u) {
@@ -803,7 +803,26 @@
           text: selKeys.length ? ('اعتماد المحدد (' + selKeys.length + ')') : 'اعتماد جميع المواعيد غير المعتمدة',
           onclick: function () {
             var n = approveAppointments(state.appointments, selKeys.length ? selKeys : null);
-            toast('تم اعتماد ' + n + ' موعد.', 'ok');
+            if (ctx.C && typeof ctx.C.rest === 'function' && n > 0) {
+              var toSave = state.appointments.filter(function (a) { return a.status === 'approved' && !a.db_id; }).map(function (a) {
+                return {
+                  child_id: a.child_id, section_id: a.section_id || null, parent_id: a.parent_id || null,
+                  parent_phone: a.parent_phone || null, eval_type: a.eval_type || 't1',
+                  meeting_date: a.meeting_date, start_time: a.start_time, end_time: a.end_time,
+                  status: 'approved', whatsapp_status: a.whatsapp_status || 'not_sent', idempotency_key: a.idempotency_key
+                };
+              });
+              if (toSave.length) {
+                ctx.C.rest('POST', '/evaluation_appointments', toSave).then(function (saved) {
+                  if (Array.isArray(saved)) {
+                    var byKey = {};
+                    saved.forEach(function (r) { byKey[r.idempotency_key] = r.id; });
+                    state.appointments.forEach(function (a) { if (byKey[a.idempotency_key]) a.db_id = byKey[a.idempotency_key]; });
+                  }
+                }).catch(function () {});
+              }
+            }
+            toast('تم اعتماد وحفظ ' + n + ' موعد.', 'ok');
             renderAll();
           }
         }),
@@ -814,9 +833,11 @@
           onclick: async function () {
             var ok = await ask({ title: 'تأكيد إرسال دعوات WhatsApp', msg: 'سيتم إرسال قالب dah_evaluation_meeting للمواعيد المعتمدة فقط دون تكرار. هل تتابع؟', ok: 'إرسال الآن' });
             if (!ok) return;
-            var res = await dispatchInvites(state.appointments, selKeys.length ? selKeys : null, async function (payload) {
-              if (ctx.C && typeof ctx.C.sendWhatsAppEval === 'function') return await ctx.C.sendWhatsAppEval(payload);
-              return { ok: false, error: 'يتطلب تفعيل دالة send-whatsapp لدعم قالب dah_evaluation_meeting بعد موافقتك.' };
+            var res = await dispatchInvites(state.appointments, selKeys.length ? selKeys : null, async function (payload, a) {
+              if (ctx.C && typeof ctx.C.fn === 'function') {
+                return await ctx.C.fn('send-whatsapp', Object.assign({ action: 'evaluation_meeting', child_id: a.child_id, parent_name: a.parent_name, appointment_id: a.db_id || null }, payload));
+              }
+              return { ok: false, error: 'دالة send-whatsapp غير متاحة في هذه الجلسة.' };
             });
             toast('تم الإرسال: ' + res.sent + ' | فشل: ' + res.failed + ' | تم التخطي: ' + res.skipped, res.failed ? 'err' : 'ok');
             renderAll();
@@ -825,24 +846,26 @@
         selKeys.length ? h('button', {
           type: 'button',
           style: 'padding:8px 12px; border-radius:10px; border:1px solid #FCA5A5; background:#FEF2F2; color:#991B1B; font-size:12px; font-weight:800; cursor:pointer;',
-          text: 'إلغاء المحدد (' + selKeys.length + ')',
+          text: 'حذف المحدد (' + selKeys.length + ')',
           onclick: async function () {
-            var ok = await ask({ title: 'إلغاء المواعيد المحددة؟', msg: 'سيتم حفظ سجل الإلغاء دون حذف البيانات نهائيًا.', ok: 'تأكيد الإلغاء', danger: true });
+            var ok = await ask({ title: 'حذف المواعيد المحددة؟', msg: 'سيتم حذف المواعيد المحددة نهائيًا من الجدول.', ok: 'تأكيد الحذف', danger: true });
             if (!ok) return;
-            state.appointments.forEach(function (a) { if (state.selectedIds[a.id]) cancelAppointment(a, 'إلغاء جماعي محدد', 'الإدارة'); });
+            state.appointments = state.appointments.filter(function (a) { return !state.selectedIds[a.id]; });
             state.selectedIds = {};
+            toast('تم حذف المواعيد المحددة.', 'ok');
             renderAll();
           }
         }) : null,
         h('button', {
           type: 'button',
           style: 'padding:8px 12px; border-radius:10px; border:1px solid #FCA5A5; background:#FFF; color:#991B1B; font-size:12px; font-weight:800; cursor:pointer;',
-          text: 'إلغاء جميع غير المعتمدة',
+          text: 'حذف جميع غير المعتمدة',
           onclick: async function () {
-            var ok = await ask({ title: 'إلغاء جميع المواعيد غير المعتمدة؟', msg: 'سيتم تحويل كل المواعيد في حالة مسودة إلى ملغاة مع إمكانية استعادتها لاحقًا.', ok: 'تأكيد', danger: true });
+            var ok = await ask({ title: 'حذف جميع المواعيد غير المعتمدة؟', msg: 'سيتم حذف جميع المواعيد غير المعتمدة من الجدول نهائيًا.', ok: 'تأكيد الحذف', danger: true });
             if (!ok) return;
-            var c = cancelAllUnapproved(state.appointments, 'إلغاء جميع المواعيد غير المعتمدة', 'الإدارة');
-            toast('تم إلغاء ' + c + ' موعد غير معتمد.', 'ok');
+            var before = state.appointments.length;
+            state.appointments = state.appointments.filter(function (a) { return a.status !== 'draft'; });
+            toast('تم حذف ' + (before - state.appointments.length) + ' موعد غير معتمد.', 'ok');
             renderAll();
           }
         }),
@@ -912,28 +935,30 @@
                 text: a.whatsapp_status === 'failed' ? 'إعادة إرسال WhatsApp' : 'إرسال عبر WhatsApp',
                 onclick: async function () {
                   var res = await dispatchInvites(state.appointments, [a.id], async function (payload) {
-                    if (ctx.C && typeof ctx.C.sendWhatsAppEval === 'function') return await ctx.C.sendWhatsAppEval(payload);
-                    return { ok: false, error: 'يتطلب تفعيل دالة send-whatsapp لدعم قالب dah_evaluation_meeting بعد موافقتك.' };
+                    if (ctx.C && typeof ctx.C.fn === 'function') {
+                      return await ctx.C.fn('send-whatsapp', Object.assign({ action: 'evaluation_meeting', child_id: a.child_id, parent_name: a.parent_name, appointment_id: a.db_id || null }, payload));
+                    }
+                    return { ok: false, error: 'دالة send-whatsapp غير متاحة في هذه الجلسة.' };
                   });
                   toast(res.sent ? 'تم إرسال الدعوة بنجاح.' : (res.errors[0] ? res.errors[0].error : 'تعذر الإرسال.'), res.sent ? 'ok' : 'err');
                   renderAll();
                 }
               }) : null,
-              a.status !== 'cancelled' ? h('button', {
+              h('button', {
                 type: 'button',
-                style: 'padding:5px 10px; border-radius:8px; border:1px solid #FCA5A5; background:#FEF2F2; color:#991B1B; font-size:11.5px; font-weight:800; cursor:pointer;',
-                text: 'إلغاء',
+                style: 'padding:5px 10px; border-radius:8px; border:none; background:#DC2626; color:#FFFFFF; font-size:11.5px; font-weight:800; cursor:pointer;',
+                text: 'حذف الموعد',
                 onclick: async function () {
-                  var ok = await ask({ title: 'تأكيد إلغاء الموعد', msg: 'هل تريد إلغاء موعد ' + a.child_name + '؟ سيتم حفظه في السجل دون حذف.', ok: 'إلغاء الموعد', danger: true });
+                  var ok = await ask({ title: 'حذف الموعد؟', msg: 'سيتم حذف موعد ' + a.child_name + ' نهائيًا من الجدول.', ok: 'حذف', danger: true });
                   if (!ok) return;
-                  cancelAppointment(a, 'إلغاء فردي من الإدارة', 'الإدارة');
+                  if (a.db_id && ctx.C && typeof ctx.C.rest === 'function') {
+                    await ctx.C.rest('DELETE', '/evaluation_appointments?id=eq.' + encodeURIComponent(a.db_id)).catch(function () {});
+                  }
+                  state.appointments = state.appointments.filter(function (x) { return x.id !== a.id; });
+                  delete state.selectedIds[a.id];
+                  toast('تم حذف الموعد.', 'ok');
                   renderAll();
                 }
-              }) : h('button', {
-                type: 'button',
-                style: 'padding:5px 10px; border-radius:8px; border:1px solid #86EFAC; background:#F0FDF4; color:#166534; font-size:11.5px; font-weight:800; cursor:pointer;',
-                text: 'إعادة للجدول',
-                onclick: function () { restoreAppointment(a); toast('تمت إعادة الموعد للجدول.', 'ok'); renderAll(); }
               })
             )
           )
@@ -1020,6 +1045,31 @@
     }
 
     renderAll();
+    if (ctx.C && typeof ctx.C.rest === 'function') {
+      ctx.C.rest('GET', '/evaluation_appointments?select=*&order=meeting_date.asc,start_time.asc').then(function (dbRows) {
+        if (!Array.isArray(dbRows) || !dbRows.length) return;
+        var kidById = {}; (ctx.kids || []).forEach(function (k) { kidById[String(k.id)] = k; });
+        var secById = {}; (ctx.sections || []).forEach(function (s) { secById[String(s.id)] = s; });
+        var parById = {}; (ctx.parents || []).forEach(function (p) { if (p.user_id) parById[String(p.user_id)] = p; });
+        state.appointments = dbRows.map(function (r) {
+          var kd = kidById[String(r.child_id)] || {};
+          var sc = secById[String(r.section_id || kd.section_id)] || {};
+          var pr = parById[String(r.parent_id)] || {};
+          return {
+            id: r.id, db_id: r.id, program_id: r.program_id, child_id: r.child_id,
+            child_name: kd.full_name || 'طالب', section_id: r.section_id || kd.section_id,
+            section_name: sc.name || '—', parent_id: r.parent_id, parent_name: pr.full_name || 'ولي الأمر',
+            parent_phone: r.parent_phone || pr.phone || '', whatsapp_opt_in: true,
+            eval_type: r.eval_type || 't1', eval_type_label: getEvalTypeMeta(r.eval_type || 't1').label,
+            meeting_date: r.meeting_date, start_time: String(r.start_time || '').slice(0, 5),
+            end_time: String(r.end_time || '').slice(0, 5), status: r.status || 'approved',
+            whatsapp_status: r.whatsapp_status || 'not_sent', whatsapp_error: r.whatsapp_error || null,
+            idempotency_key: r.idempotency_key
+          };
+        });
+        renderAll();
+      }).catch(function () {});
+    }
   }
 
   root.DEEvalScheduler = {

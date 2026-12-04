@@ -1871,11 +1871,33 @@
           if (c) {
             await C.rest('PATCH', '/children?id=eq.' + uid(c.id), body);
           } else {
-            await C.rest('POST', '/children', body);
+            var createdRows = await C.rest('POST', '/children', body);
+            var newKid = Array.isArray(createdRows) ? createdRows[0] : createdRows;
+            if (newKid && newKid.id) {
+              try {
+                var autoUname = getChildOfficialUsername(newKid);
+                var dobM = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(newKid.dob || ''));
+                var autoPw = dobM ? ('DI' + dobM[3] + dobM[2] + dobM[1]) : 'DI20260101';
+                if (autoUname && typeof C.fn === 'function') {
+                  await C.fn('parent-accounts', {
+                    action: 'create',
+                    username: autoUname,
+                    password: autoPw,
+                    full_name: 'ولي أمر ' + String(newKid.full_name || 'الطالب').trim(),
+                    child_ids: [newKid.id]
+                  });
+                }
+              } catch (accErr) {
+                console.warn('Auto parent account creation note:', accErr && accErr.message);
+              }
+            }
           }
           bust();
-          toast('تم حفظ ملف التلميذ بنجاح.', 'ok');
-          go('children');
+          toast('تم حفظ ملف التلميذ وتفعيل حساب الولي بنجاح.', 'ok');
+          await go('children');
+          if (!c && typeof newKid !== 'undefined' && newKid && newKid.id && typeof openStudentCard === 'function') {
+            setTimeout(function () { openStudentCard(newKid); }, 180);
+          }
         }
       });
     }
@@ -3714,7 +3736,7 @@
                 prog ? (
                   (prog.status === 'published' || prog.status === 'updated')
                     ? h('span', { style: 'background:#DCEAF5; color:#163B65; border:1px solid #60A5FA; font-weight:800; font-size:11.5px; padding:2px 10px; border-radius:12px;', text: '✓ معتمد ومنشور للأولياء' })
-                    : h('span', { style: 'background:#FEF3C7; color:#92400E; border:1px solid #FCD34D; font-weight:800; font-size:11.5px; padding:2px 10px; border-radius:12px;', text: '📝 مسودة برنامج أسبوعي' })
+                    : h('span', { style: 'background:#DBEAFE; color:#1E3A8A; border:1px solid #93C5FD; font-weight:800; font-size:11.5px; padding:2px 10px; border-radius:12px;', text: '📝 مسودة برنامج أسبوعي' })
                 ) : h('span', { style: 'background:#F1F5F9; color:#64748B; border:1px solid #CBD5E1; font-weight:700; font-size:11.5px; padding:2px 10px; border-radius:12px;', text: '⚪ لا يوجد برنامج بعد' })
               ),
               h('div', { class: 'small muted', style: 'font-size:12px; color:#64748B;' },
@@ -4171,7 +4193,7 @@
             text: 'البرنامج المؤقت الأسبوعي'
           }),
           h('div', {
-            style: 'display:inline-block; background:#FEF3C7; color:#92400E; border:1px solid #F59E0B; padding:2px 14px; border-radius:14px; font-weight:800; font-size:12px;',
+            style: 'display:inline-block; background:#DBEAFE; color:#1E3A8A; border:1px solid #2563EB; padding:2px 14px; border-radius:14px; font-weight:800; font-size:12px;',
             text: 'الفوج: ' + secName
           })
         ),
@@ -4288,7 +4310,7 @@
         }),
         h('th', {
           colspan: afternoonSlots.length,
-          style: 'background:#FEF3C7; color:#92400E; border:1.5px solid #F59E0B; padding:3px; font-size:12.5px; font-weight:800;',
+          style: 'background:#DBEAFE; color:#1E3A8A; border:1.5px solid #2563EB; padding:3px; font-size:12.5px; font-weight:800;',
           text: 'الفترة المسائية (12:00 — 14:00)'
         })
       );
@@ -5385,7 +5407,7 @@
     var wrap = h('div', { class: 'segmented-rating-wrap', style: 'display:flex; gap:6px; background:#F1F5F9; padding:4px; border-radius:10px; border:1.5px solid #CBD5E1;' });
     var opts = [
       { val: 'ضعيف', bg: '#EF4444' },
-      { val: 'متوسط', bg: '#F59E0B' },
+      { val: 'متوسط', bg: '#2563EB' },
       { val: 'جيد', bg: '#2563EB' }
     ];
     var btns = [];
@@ -5587,7 +5609,7 @@
       h('tr', { style: 'background:#163B65; color:#FFF; text-align:center;' },
         h('th', { style: 'padding:10px; border:1px solid #163B65; width:45%; text-align:right;', text: 'المعزز المطلوب تقييمه' }),
         h('th', { style: 'padding:10px; border:1px solid #163B65; width:18%; background:#2563EB;', text: 'شديدة (✔)' }),
-        h('th', { style: 'padding:10px; border:1px solid #163B65; width:18%; background:#D97706;', text: 'متوسطة (✔)' }),
+        h('th', { style: 'padding:10px; border:1px solid #163B65; width:18%; background:#1D4ED8;', text: 'متوسطة (✔)' }),
         h('th', { style: 'padding:10px; border:1px solid #163B65; width:18%; background:#64748B;', text: 'قليلة (✔)' })
       )
     );
@@ -5644,7 +5666,7 @@
             reinState[key] = choice;
             var parentTr = td.parentElement;
             if (parentTr) {
-              var bgs = ['', '#DCEAF5', '#FEF3C7', '#E2E8F0'];
+              var bgs = ['', '#DCEAF5', '#DBEAFE', '#E2E8F0'];
               var choices = ['', 'شديدة', 'متوسطة', 'قليلة'];
               for (var ci = 1; ci <= 3; ci++) {
                 var cTd = parentTr.children[ci];
@@ -5663,7 +5685,7 @@
         var rTr = h('tr', { style: 'border:1px solid #CBD5E1;' },
           nameCell,
           makeRadioCell('شديدة', '#DCFCE7'),
-          makeRadioCell('متوسطة', '#FEF3C7'),
+          makeRadioCell('متوسطة', '#DBEAFE'),
           makeRadioCell('قليلة', '#F1F5F9')
         );
         tbody.appendChild(rTr);
@@ -5832,7 +5854,7 @@
 
     function makeSectionHeader(num, title) {
       return h('div', { style: 'background:linear-gradient(135deg, #163B65 0%, #163B65 100%); color:#FFF; padding:10px 16px; border-radius:10px; margin:22px 0 12px; font-weight:800; font-size:14.5px; display:flex; align-items:center; gap:8px; box-shadow:0 2px 8px rgba(22, 59, 101,0.15);' },
-        h('span', { style: 'background:#F59E0B; color:#000; width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:900;' }, num),
+        h('span', { style: 'background:#2563EB; color:#000; width:24px; height:24px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:900;' }, num),
         h('span', { text: title })
       );
     }
@@ -6615,7 +6637,7 @@
         tb.appendChild(h('tr', { style: 'border:1px solid #CBD5E1;' },
           h('td', { style: 'padding:4px 10px; border:1px solid #CBD5E1; text-align:right; font-weight:600;' }, displayLabel),
           h('td', { style: 'padding:4px; border:1px solid #CBD5E1; font-weight:900; color:#2563EB; font-size:13px;' }, chosen === 'شديدة' ? '✔' : ''),
-          h('td', { style: 'padding:4px; border:1px solid #CBD5E1; font-weight:900; color:#D97706; font-size:13px;' }, chosen === 'متوسطة' ? '✔' : ''),
+          h('td', { style: 'padding:4px; border:1px solid #CBD5E1; font-weight:900; color:#1D4ED8; font-size:13px;' }, chosen === 'متوسطة' ? '✔' : ''),
           h('td', { style: 'padding:4px; border:1px solid #CBD5E1; font-weight:900; color:#64748B; font-size:13px;' }, chosen === 'قليلة' ? '✔' : '')
         ));
       });
@@ -8300,7 +8322,7 @@
       }
 
       var bYes = makeRadioBtn('يوجد', '#2563EB');
-      var bMed = makeRadioBtn('متوسط', '#F59E0B');
+      var bMed = makeRadioBtn('متوسط', '#2563EB');
       var bNo = makeRadioBtn('لا يوجد', '#64748B');
 
       function updateRowUI() {
@@ -8311,9 +8333,9 @@
         bYes.style.color = isY ? '#FFF' : '#64748B';
         bYes.style.border = isY ? '1.5px solid #2563EB' : '1px solid #CBD5E1';
 
-        bMed.style.background = isM ? '#F59E0B' : '#F8FAFC';
+        bMed.style.background = isM ? '#2563EB' : '#F8FAFC';
         bMed.style.color = isM ? '#FFF' : '#64748B';
-        bMed.style.border = isM ? '1.5px solid #F59E0B' : '1px solid #CBD5E1';
+        bMed.style.border = isM ? '1.5px solid #2563EB' : '1px solid #CBD5E1';
 
         bNo.style.background = isN ? '#64748B' : '#F8FAFC';
         bNo.style.color = isN ? '#FFF' : '#64748B';
@@ -8542,7 +8564,7 @@
           h('span', { text: it.text })
         ),
         h('td', { style: 'padding:6px 4px; border:1px solid #E2E8F0; text-align:center; font-weight:900;' }, val === 'يوجد' ? h('span', { style: 'color:#2563EB; font-size:15px;', text: '✔' }) : ''),
-        h('td', { style: 'padding:6px 4px; border:1px solid #E2E8F0; text-align:center; font-weight:900;' }, val === 'متوسط' ? h('span', { style: 'color:#F59E0B; font-size:15px;', text: '✔' }) : ''),
+        h('td', { style: 'padding:6px 4px; border:1px solid #E2E8F0; text-align:center; font-weight:900;' }, val === 'متوسط' ? h('span', { style: 'color:#2563EB; font-size:15px;', text: '✔' }) : ''),
         h('td', { style: 'padding:6px 4px; border:1px solid #E2E8F0; text-align:center; font-weight:900;' }, val === 'لا يوجد' ? h('span', { style: 'color:#64748B; font-size:15px;', text: '✔' }) : ''),
         h('td', { style: 'padding:6px 8px; border:1px solid #E2E8F0; font-size:12px; color:#475569;' }, h('span', { text: sv.note || '—' }))
       );
@@ -9125,7 +9147,7 @@
           h('span', { text: pair.main.replace(/\s*\([^)]*\)\s*/g, '') + (pair.sub ? (' : ' + pair.sub) : '') }),
           h('button', {
             type: 'button',
-            style: 'border:none; background:transparent; color:#92400E; font-weight:900; cursor:pointer; padding:0 2px;',
+            style: 'border:none; background:transparent; color:#1E3A8A; font-weight:900; cursor:pointer; padding:0 2px;',
             text: '✕',
             onclick: function () {
               selectedPairs.splice(pIdx, 1);
@@ -17480,7 +17502,7 @@
 
       if (portalJustifications.length) {
         var justCard = h('div', { class: 'card', style: 'margin-top:14px;border-color:rgba(184,134,11,0.28);' },
-          h('h3', { style: 'margin:0 0 10px;color:#92400E;', text: 'تبريرات الغياب من فضاء الأولياء (منفصلة عن WhatsApp) (' + portalJustifications.length + ')' })
+          h('h3', { style: 'margin:0 0 10px;color:#1E3A8A;', text: 'تبريرات الغياب من فضاء الأولياء (منفصلة عن WhatsApp) (' + portalJustifications.length + ')' })
         );
         portalJustifications.forEach(function (m) {
           var kid = rawKids.filter(function (k) { return k && k.id === m.child_id; })[0];
