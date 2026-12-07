@@ -834,14 +834,43 @@
             var targetList = selKeys.length
               ? state.appointments.filter(function (x) { return !!state.selectedIds[x.id]; })
               : state.appointments;
-            var approvedCount = targetList.filter(function (x) { return x.status === 'approved' || x.whatsapp_status === 'failed'; }).length;
-            if (!approvedCount) {
-              toast('يرجى الضغط على زر «اعتماد جميع المواعيد غير المعتمدة» أولاً قبل الإرسال عبر WhatsApp.', 'err');
+            var sendable = targetList.filter(function (x) {
+              return x.status !== 'cancelled' && ['sent', 'delivered', 'read'].indexOf(x.whatsapp_status) < 0;
+            });
+            if (!sendable.length) {
+              toast('جميع المواعيد المحددة تم إرسال دعواتها مسبقًا.', 'ok');
               return;
             }
-            var ok = await ask({ title: 'تأكيد إرسال دعوات WhatsApp', msg: 'سيتم إرسال قالب dah_evaluation_meeting لعدد ' + approvedCount + ' موعد معتمد. هل تتابع؟', ok: 'إرسال الآن' });
+            var hasDrafts = sendable.some(function (x) { return x.status === 'draft'; });
+            var ok = await ask({
+              title: hasDrafts ? 'اعتماد وإرسال دعوات WhatsApp' : 'تأكيد إرسال دعوات WhatsApp',
+              msg: (hasDrafts ? 'سيتم اعتماد ' : 'سيتم إرسال ') + sendable.length + ' موعد وإرسال قالب dah_evaluation_meeting عبر WhatsApp الآن. هل تتابع؟',
+              ok: hasDrafts ? 'اعتماد وإرسال الآن' : 'إرسال الآن'
+            });
             if (!ok) return;
-            var res = await dispatchInvites(state.appointments, selKeys.length ? selKeys : null, async function (payload, a) {
+            // Auto-approve any drafts that the admin just explicitly confirmed
+            approveAppointments(state.appointments, sendable.map(function (x) { return x.id; }));
+            if (ctx.C && typeof ctx.C.rest === 'function') {
+              var toSave = sendable.filter(function (a) { return !a.db_id; }).map(function (a) {
+                return {
+                  child_id: a.child_id, section_id: a.section_id || null, parent_id: a.parent_id || null,
+                  parent_phone: a.parent_phone || null, eval_type: a.eval_type || 't1',
+                  meeting_date: a.meeting_date, start_time: a.start_time, end_time: a.end_time,
+                  status: 'approved', whatsapp_status: 'not_sent', idempotency_key: a.idempotency_key
+                };
+              });
+              if (toSave.length) {
+                try {
+                  var saved = await ctx.C.rest('POST', '/evaluation_appointments', toSave);
+                  if (Array.isArray(saved)) {
+                    var byKey = {};
+                    saved.forEach(function (r) { byKey[r.idempotency_key] = r.id; });
+                    state.appointments.forEach(function (a) { if (byKey[a.idempotency_key]) a.db_id = byKey[a.idempotency_key]; });
+                  }
+                } catch (_eSave) {}
+              }
+            }
+            var res = await dispatchInvites(state.appointments, sendable.map(function (x) { return x.id; }), async function (payload, a) {
               if (ctx.C && typeof ctx.C.fn === 'function') {
                 return await ctx.C.fn('send-whatsapp', Object.assign({ action: 'evaluation_meeting', child_id: a.child_id, parent_name: a.parent_name, appointment_id: a.db_id || null }, payload));
               }
@@ -938,18 +967,23 @@
                   renderAll();
                 }
               }) : null,
-              (a.status === 'approved' || a.whatsapp_status === 'failed') ? h('button', {
+              (a.status !== 'cancelled' && ['sent', 'delivered', 'read'].indexOf(a.whatsapp_status) < 0) ? h('button', {
                 type: 'button',
                 style: 'padding:5px 10px; border-radius:8px; border:none; background:#2563EB; color:#FFF; font-size:11.5px; font-weight:800; cursor:pointer;',
                 text: a.whatsapp_status === 'failed' ? 'إعادة إرسال WhatsApp' : 'إرسال عبر WhatsApp',
                 onclick: async function () {
+                  if (a.status === 'draft') {
+                    var ok1 = await ask({ title: 'اعتماد وإرسال الدعوة', msg: 'سيتم اعتماد موعد ' + a.child_name + ' وإرسال دعوة WhatsApp فورًا. هل تتابع؟', ok: 'اعتماد وإرسال' });
+                    if (!ok1) return;
+                    a.status = 'approved';
+                  }
                   var res = await dispatchInvites(state.appointments, [a.id], async function (payload) {
                     if (ctx.C && typeof ctx.C.fn === 'function') {
                       return await ctx.C.fn('send-whatsapp', Object.assign({ action: 'evaluation_meeting', child_id: a.child_id, parent_name: a.parent_name, appointment_id: a.db_id || null }, payload));
                     }
                     return { ok: false, error: 'دالة send-whatsapp غير متاحة في هذه الجلسة.' };
                   });
-                  toast(res.sent ? 'تم إرسال الدعوة بنجاح.' : (res.errors[0] ? res.errors[0].error : 'تعذر الإرسال.'), res.sent ? 'ok' : 'err');
+                  toast(res.sent ? 'تم إرسال الدعوة بنجاح عبر WhatsApp.' : (res.errors[0] ? res.errors[0].error : 'تعذر الإرسال.'), res.sent ? 'ok' : 'err');
                   renderAll();
                 }
               }) : null,
