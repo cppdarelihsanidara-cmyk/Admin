@@ -1810,3 +1810,645 @@ button[style*="background:#14264C"], button[style*="background:#0F2C59"] {
 .btn.navy *, .btn-navy *, .btn.dark *, .btn-dark *, .btn.info *, .btn-info *, .btn.accent *, .btn-accent * {
   color: #FFFFFF !important;
 }
+/* ==========================================================================
+   نظام المواعيد وزيارات الأولياء — التصميم الاحترافي المتدرج (Video-Style + Glass)
+   ========================================================================== */
+.dah-visits-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  direction: rtl;
+}
+
+.dah-visits-hero {
+  background: linear-gradient(135deg, #172F50 0%, #244B78 58%, #3979B9 100%);
+  color: #FFFFFF;
+  border-radius: 18px;
+  padding: 20px 22px;
+  box-shadow: 0 14px 34px rgba(23, 47, 80, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dah-visits-hero h2 {
+  margin: 0 0 4px 0;
+  font-size: 1.28rem;
+  font-weight: 800;
+  color: #FFFFFF !important;
+}
+.dah-visits-hero p {
+  margin: 0;
+  font-size: 0.86rem;
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+.dah-visits-kpis {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.dah-visits-kpi {
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 12px;
+  padding: 8px 14px;
+  min-width: 108px;
+  text-align: center;
+}
+.dah-visits-kpi strong {
+  display: block;
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: #FFFFFF !important;
+  line-height: 1.2;
+}
+.dah-visits-kpi span {
+  display: block;
+  font-size: 0.74rem;
+  color: rgba(255, 255, 255, 0.88) !important;
+  margin-top: 2px;
+}
+
+.dah-visits-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(36, 75, 120, 0.15);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 4px 16px rgba(23, 47, 80, 0.06);
+}
+.dah-visits-tab {
+  flex: 1 1 180px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #172F50;
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+.dah-visits-tab:hover {
+  background: #EFF6FF;
+  color: #154C9A;
+}
+.dah-visits-tab.is-active {
+  background: linear-gradient(135deg, #154C9A 0%, #2575EB 100%);
+  color: #FFFFFF !important;
+  box-shadow: 0 6px 16px rgba(21, 76, 154, 0.24);
+}
+.dah-visits-tab.is-active * {
+  color: #FFFFFF !important;
+}
+.dah-visits-tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: rgba(36, 75, 120, 0.12);
+  color: #172F50;
+}
+.dah-visits-tab.is-active .dah-visits-tab-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #FFFFFF !important;
+}
+
+.dah-visits-quicksearch {
+  position: relative;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(36, 75, 120, 0.18);
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 4px 14px rgba(23, 47, 80, 0.05);
+}
+.dah-visits-quicksearch input {
+  flex: 1;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-family: inherit;
+  font-size: 0.92rem;
+  color: #172F50;
+}
+.dah-visits-quicksearch-drop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  z-index: 60;
+  background: #FFFFFF;
+  border: 1.5px solid rgba(36, 75, 120, 0.22);
+  border-radius: 14px;
+  box-shadow: 0 18px 42px rgba(23, 47, 80, 0.18);
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.dah-visits-qs-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  text-align: right;
+  font-family: inherit;
+  cursor: pointer;
+  color: #172F50;
+}
+.dah-visits-qs-item:hover {
+  background: #EFF6FF;
+}
+
+/* 4-Panel Cascading Workspace: Sections | Families | Students | Form */
+.dah-visits-workspace {
+  display: grid;
+  grid-template-columns: minmax(170px, 0.95fr) minmax(165px, 0.9fr) minmax(195px, 1.05fr) minmax(350px, 1.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.dah-visits-col {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(36, 75, 120, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(23, 47, 80, 0.06);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  height: 620px;
+}
+
+.dah-visits-col-head {
+  padding: 12px 14px;
+  background: linear-gradient(180deg, #F8FAFC 0%, #EFF6FF 100%);
+  border-bottom: 1px solid rgba(36, 75, 120, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dah-visits-col-title {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #172F50;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dah-visits-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: #244B78;
+  color: #FFFFFF !important;
+  font-size: 0.75rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.dah-visits-col-count {
+  font-size: 0.74rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #DBEAFE;
+  color: #154C9A;
+}
+
+.dah-visits-col-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dah-visits-col-body::-webkit-scrollbar {
+  width: 6px;
+}
+.dah-visits-col-body::-webkit-scrollbar-thumb {
+  background: rgba(36, 75, 120, 0.22);
+  border-radius: 999px;
+}
+
+.dah-visits-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: #F8FAFC;
+  color: #172F50;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-align: right;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.dah-visits-item:hover {
+  background: #EFF6FF;
+  border-color: #BFDBFE;
+  transform: translateX(-2px);
+}
+.dah-visits-item.is-selected {
+  background: linear-gradient(135deg, #154C9A 0%, #2575EB 100%);
+  color: #FFFFFF !important;
+  border-color: #154C9A;
+  box-shadow: 0 5px 14px rgba(21, 76, 154, 0.24);
+}
+.dah-visits-item.is-selected * {
+  color: #FFFFFF !important;
+}
+.dah-visits-item-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(36, 75, 120, 0.1);
+  color: #244B78;
+  flex-shrink: 0;
+}
+.dah-visits-item.is-selected .dah-visits-item-sub {
+  background: rgba(255, 255, 255, 0.22);
+  color: #FFFFFF !important;
+}
+.dah-visits-empty-col {
+  padding: 26px 12px;
+  text-align: center;
+  color: #64748B;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+/* Form Panel */
+.dah-visits-form-panel {
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1.5px solid rgba(36, 75, 120, 0.18);
+  border-radius: 18px;
+  box-shadow: 0 12px 30px rgba(23, 47, 80, 0.08);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dah-visits-student-banner {
+  background: linear-gradient(135deg, #EFF6FF 0%, #F8F5EF 100%);
+  border: 1.5px solid #BFDBFE;
+  border-radius: 14px;
+  padding: 13px 15px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dah-visits-student-id {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: #172F50;
+  color: #FFFFFF !important;
+  font-weight: 800;
+  font-size: 0.92rem;
+}
+.dah-visits-student-name {
+  font-size: 1.04rem;
+  font-weight: 800;
+  color: #172F50;
+  line-height: 1.3;
+}
+.dah-visits-student-meta {
+  font-size: 0.78rem;
+  color: #475569;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.dah-visits-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dah-visits-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.dah-visits-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.dah-visits-field label {
+  font-size: 0.82rem;
+  font-weight: 800;
+  color: #172F50;
+}
+.dah-visits-input,
+.dah-visits-select,
+.dah-visits-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1.5px solid #CBD5E1;
+  border-radius: 11px;
+  background: #FFFFFF;
+  color: #172F50;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dah-visits-input:focus,
+.dah-visits-select:focus,
+.dah-visits-textarea:focus {
+  outline: none;
+  border-color: #2575EB;
+  box-shadow: 0 0 0 3px rgba(37, 117, 235, 0.14);
+}
+
+.dah-visits-time-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+.dah-visits-time-chip {
+  padding: 3px 9px;
+  border-radius: 8px;
+  border: 1px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #172F50;
+  font-size: 0.74rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.dah-visits-time-chip.is-active,
+.dah-visits-time-chip:hover {
+  background: #DBEAFE;
+  border-color: #2575EB;
+  color: #154C9A;
+}
+
+.dah-visits-guardian-seg {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.dah-visits-guardian-btn {
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1.5px solid #CBD5E1;
+  background: #F8FAFC;
+  color: #172F50;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all 0.14s ease;
+  text-align: center;
+}
+.dah-visits-guardian-btn.is-active {
+  background: linear-gradient(135deg, #154C9A 0%, #2575EB 100%);
+  border-color: #154C9A;
+  color: #FFFFFF !important;
+  box-shadow: 0 4px 12px rgba(21, 76, 154, 0.22);
+}
+
+/* Live WhatsApp Template Preview Card */
+.dah-visits-tpl-box {
+  background: linear-gradient(160deg, #F8FAFC 0%, #EFF6FF 100%);
+  border: 1.5px solid #93C5FD;
+  border-radius: 14px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.dah-visits-tpl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dah-visits-tpl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #172F50;
+  color: #FFFFFF !important;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+.dah-visits-tpl-vars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.dah-visits-tpl-var {
+  background: #FFFFFF;
+  border: 1px solid #BFDBFE;
+  border-radius: 9px;
+  padding: 6px 9px;
+  font-size: 0.77rem;
+  color: #172F50;
+}
+.dah-visits-tpl-var code {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #DBEAFE;
+  color: #154C9A;
+  font-weight: 800;
+  font-size: 0.72rem;
+  margin-left: 5px;
+}
+.dah-visits-tpl-bubble {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-right: 4px solid #2575EB;
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 0.84rem;
+  line-height: 1.75;
+  color: #1E293B;
+}
+.dah-visits-tpl-hl {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: #DBEAFE;
+  color: #154C9A;
+  font-weight: 800;
+}
+
+.dah-visits-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid #E2E8F0;
+}
+.dah-visits-btn-primary {
+  flex: 1 1 200px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 12px;
+  border: none;
+  background: linear-gradient(135deg, #154C9A 0%, #2575EB 100%);
+  color: #FFFFFF !important;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(21, 76, 154, 0.25);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+.dah-visits-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 24px rgba(21, 76, 154, 0.32);
+}
+.dah-visits-btn-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.dah-visits-btn-primary * {
+  color: #FFFFFF !important;
+}
+.dah-visits-btn-secondary {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 16px;
+  border-radius: 12px;
+  border: 1.5px solid #244B78;
+  background: #FFFFFF;
+  color: #172F50 !important;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dah-visits-btn-secondary:hover:not(:disabled) {
+  background: #EFF6FF;
+}
+.dah-visits-btn-history {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 11px 15px;
+  border-radius: 12px;
+  border: 1.5px solid #CBD5E1;
+  background: #F8F5EF;
+  color: #172F50 !important;
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.dah-visits-btn-history:hover:not(:disabled) {
+  background: #E9DDCC;
+  border-color: #244B78;
+}
+
+.dah-visits-phone-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.77rem;
+  font-weight: 800;
+}
+.dah-visits-phone-pill.is-ok {
+  background: #DBEAFE;
+  color: #154C9A;
+  border: 1px solid #93C5FD;
+}
+.dah-visits-phone-pill.is-missing {
+  background: #FEF2F2;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+}
+
+@media (max-width: 1180px) {
+  .dah-visits-workspace {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dah-visits-col {
+    height: 300px;
+  }
+  .dah-visits-form-panel {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 720px) {
+  .dah-visits-workspace {
+    grid-template-columns: 1fr;
+  }
+  .dah-visits-col {
+    height: 220px;
+  }
+  .dah-visits-grid-2,
+  .dah-visits-grid-3,
+  .dah-visits-tpl-vars {
+    grid-template-columns: 1fr;
+  }
+  .dah-visits-guardian-seg {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

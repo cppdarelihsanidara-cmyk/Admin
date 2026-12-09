@@ -13732,27 +13732,287 @@
   }
 
     /* =====================================================================
-     7. المواعيد والأنشطة (Appointments)
+     7. المواعيد وزيارات الأولياء (Appointments & Parent Visits — Cascading + WhatsApp Template)
      ===================================================================== */
   async function secAppts(v) {
     if (S.isEducator) return go('children');
-    var d = await getMany('appts', 'children', 'sections', 'parents', 'links');
-    var rows = d[0], kids = d[1], sections = d[2] || [], parents = d[3] || [], parentChildren = d[4] || [];
-    var kidOpts = kids.map(function (k) { return [k.id, (k.membership_no ? ('[' + k.membership_no + '] ') : '') + k.full_name]; });
+    var d = await getMany('appts', 'children', 'sections', 'parents', 'links', 'branches');
+    var rows = d[0] || [], kids = d[1] || [], allSections = d[2] || [], parents = d[3] || [], parentChildren = d[4] || [], branches = d[5] || [];
+    var centerSecs = allSections.filter(function (s) { return sectionCenterKey(s, branches) === S.activeCenter; });
+    var sections = centerSecs.length ? centerSecs : allSections;
+    var portalMeta = await loadPortalMeta().catch(function () { return { educators: [] }; });
+    var educatorsList = (portalMeta && Array.isArray(portalMeta.educators)) ? portalMeta.educators : [];
 
-    function edit(a) {
-      var kid0 = a && a.child_id ? kids.filter(function (k) { return k.id === a.child_id; })[0] : null;
+    var WA_TEMPLATE_NAME = (window.DEEvalScheduler && window.DEEvalScheduler.TEMPLATE_NAME) || 'dah_evaluation_meeting';
+
+    var VISIT_TOPICS = [
+      'لقاء التقييم الفردي للثلاثي الأول',
+      'لقاء التقييم الفردي للثلاثي الثاني',
+      'لقاء التقييم الفردي للثلاثي الثالث',
+      'التقييم النهائي والحصيلة السنوية',
+      'جلسة متابعة نفسية وتربوية',
+      'جلسة متابعة أرطوفونية',
+      'مناقشة البرنامج التربوي الفردي',
+      'مناقشة سلوك ومواظبة الطفل',
+      'استدعاء ولي الأمر لمقابلة إدارية',
+      'تسليم ملف أو وثيقة إدارية',
+      'لقاء اللجنة البيداغوجية والتربوية'
+    ];
+
+    var DEFAULT_RECEIVERS = [
+      'مدير المركز',
+      'الأخصائية النفسانية',
+      'الأخصائية الأرطوفونية',
+      'مربية القسم',
+      'الإدارة / الأمانة'
+    ];
+
+    var receiverOptions = DEFAULT_RECEIVERS.slice();
+    educatorsList.forEach(function (ed) {
+      if (ed && ed.full_name) {
+        var roleLbl = ed.role_label || ed.title || (ed.section_name ? ('مربية — ' + ed.section_name) : 'إطار تربوي');
+        var label = String(ed.full_name).trim() + ' (' + roleLbl + ')';
+        if (receiverOptions.indexOf(label) < 0) receiverOptions.push(label);
+      }
+    });
+
+    var GUARDIAN_CHOICES = ['الأب', 'الأم', 'الأب والأم', 'الولي الشرعي'];
+    var QUICK_TIMES = ['08:30', '09:00', '09:30', '10:00', '10:30', '11:00', '13:30', '14:00'];
+    var AR_WEEKDAYS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+    function currentAcademicYear() {
+      var now = new Date();
+      var y = now.getFullYear();
+      var m = now.getMonth() + 1;
+      return m >= 8 ? (y + '/' + (y + 1)) : ((y - 1) + '/' + y);
+    }
+
+    function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+    function todayISO() {
+      var n = new Date();
+      return n.getFullYear() + '-' + pad2(n.getMonth() + 1) + '-' + pad2(n.getDate());
+    }
+
+    function formatDateDMY(isoDate) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ''));
+      return m ? (m[3] + '/' + m[2] + '/' + m[1]) : String(isoDate || '—');
+    }
+
+    function getArabicWeekday(isoDate) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(isoDate || ''));
+      if (!m) return '';
+      var dt = new Date(parseInt(m[1], 10), parseInt(m[2], 10) - 1, parseInt(m[3], 10));
+      return isNaN(dt.getTime()) ? '' : AR_WEEKDAYS[dt.getDay()];
+    }
+
+    function normalizeDZPhone(raw) {
+      var digits = String(raw || '').replace(/[^\d]/g, '');
+      if (!digits) return '';
+      if (digits.indexOf('00213') === 0) digits = digits.slice(2);
+      if (digits.indexOf('0') === 0 && digits.length === 10) digits = '213' + digits.slice(1);
+      if (digits.indexOf('213') === 0 && digits.length === 12) return '+' + digits;
+      if (digits.length === 9 && /^[567]/.test(digits)) return '+213' + digits;
+      return digits.length >= 10 ? ('+' + digits) : '';
+    }
+
+    function extractFamilyName(child) {
+      if (!child) return '—';
+      var bi = (child.basic_info && typeof child.basic_info === 'object') ? child.basic_info : {};
+      var explicit = String(bi.last_name || bi.family_name || bi.surname || '').trim();
+      if (explicit) return explicit;
+      var full = String(child.full_name || '').trim().replace(/\s+/g, ' ');
+      if (!full) return '—';
+      var parts = full.split(' ');
+      if (parts.length >= 2) {
+        var compoundPrefixes = ['بن', 'أولاد', 'اولاد', 'الشيخ', 'الحاج', 'حاج', 'عبد', 'آيت', 'ايت', 'بني', 'أبو', 'ابو', 'بو', 'سيدي', 'معمر', 'أهل', 'آل'];
+        if (compoundPrefixes.indexOf(parts[0]) >= 0) {
+          return parts[0] + ' ' + parts[1];
+        }
+      }
+      return parts[0];
+    }
+
+    var parentMap = {};
+    parents.forEach(function (p) {
+      if (p && p.user_id) parentMap[String(p.user_id)] = p;
+      if (p && p.id) parentMap[String(p.id)] = p;
+    });
+    var childToParent = {};
+    parentChildren.forEach(function (pc) {
+      if (pc && pc.child_id && pc.parent_id && !childToParent[String(pc.child_id)]) {
+        childToParent[String(pc.child_id)] = parentMap[String(pc.parent_id)] || { id: pc.parent_id };
+      }
+    });
+
+    function resolveChildParentInfo(child) {
+      if (!child) return { parentName: 'ولي الأمر', rawPhone: '', normPhone: '', optIn: true };
+      var par = childToParent[String(child.id)] || (child.parent_id ? parentMap[String(child.parent_id)] : null);
+      var bi = (child.basic_info && typeof child.basic_info === 'object') ? child.basic_info : {};
+      var rawPhone = (par && (par.whatsapp_phone || par.phone)) || child.phone || bi.phone || bi.guardian_phone || bi.father_phone || bi.mother_phone || '';
+      var normPhone = normalizeDZPhone(rawPhone);
+      var parentName = (par && par.full_name) || bi.father_name || bi.guardian_name || 'ولي الأمر';
+      return {
+        parentName: parentName,
+        rawPhone: rawPhone,
+        normPhone: normPhone,
+        optIn: par ? (par.whatsapp_opt_in !== false) : true
+      };
+    }
+
+    function buildVisitDescription(st) {
+      var lines = [];
+      if (st.academicYear) lines.push('السنة الدراسية: ' + st.academicYear);
+      if (st.guardian) lines.push('ولي الأمر: ' + st.guardian);
+      if (st.receiver) lines.push('المستقبل: ' + st.receiver);
+      if (st.notes) lines.push('ملاحظات: ' + st.notes);
+      return lines.join('\n') || null;
+    }
+
+    function parseVisitDescription(desc, loc) {
+      var out = { academicYear: currentAcademicYear(), guardian: 'الأب', receiver: loc || '', notes: '' };
+      var txt = String(desc || '').trim();
+      if (!txt) return out;
+      var extra = [];
+      txt.split(/\r?\n/).forEach(function (line) {
+        var l = line.trim();
+        if (!l) return;
+        if (l.indexOf('السنة الدراسية:') === 0) out.academicYear = l.slice('السنة الدراسية:'.length).trim() || out.academicYear;
+        else if (l.indexOf('ولي الأمر:') === 0) out.guardian = l.slice('ولي الأمر:'.length).trim() || out.guardian;
+        else if (l.indexOf('المستقبل:') === 0) out.receiver = l.slice('المستقبل:'.length).trim() || out.receiver;
+        else if (l.indexOf('ملاحظات:') === 0) extra.push(l.slice('ملاحظات:'.length).trim());
+        else extra.push(l);
+      });
+      out.notes = extra.join('\n');
+      return out;
+    }
+
+    function extractDateAndTime(iso) {
+      if (!iso) return { date: todayISO(), time: '09:00' };
+      var dt = new Date(iso);
+      if (isNaN(dt.getTime())) return { date: todayISO(), time: '09:00' };
+      return {
+        date: dt.getFullYear() + '-' + pad2(dt.getMonth() + 1) + '-' + pad2(dt.getDate()),
+        time: pad2(dt.getHours()) + ':' + pad2(dt.getMinutes())
+      };
+    }
+
+    function buildTemplateParams(child, dateStr, timeStr, topicText) {
+      return [
+        String((child && child.full_name) || '—'),
+        formatDateDMY(dateStr),
+        String(timeStr || '09:00'),
+        String(topicText || VISIT_TOPICS[0])
+      ];
+    }
+
+    async function sendWhatsAppTemplateForAppt(child, dateStr, timeStr, topicText, savedApptId) {
+      var pInfo = resolveChildParentInfo(child);
+      if (!pInfo.normPhone) {
+        throw new Error('رقم هاتف الولي غير مسجل أو غير صالح للإرسال عبر WhatsApp.');
+      }
+      if (pInfo.optIn === false) {
+        throw new Error('الولي غير موافق على استقبال رسائل WhatsApp.');
+      }
+      var params = buildTemplateParams(child, dateStr, timeStr, topicText);
+      var idemKey = 'dah_visit_' + String(child.id) + '_' + String(dateStr) + '_' + String(timeStr).replace(':', '') + '_' + Date.now();
+      var payload = {
+        action: 'evaluation_meeting',
+        child_id: child.id,
+        parent_name: pInfo.parentName,
+        appointment_id: savedApptId || null,
+        to: pInfo.normPhone,
+        template_name: WA_TEMPLATE_NAME,
+        language: 'ar',
+        idempotency_key: idemKey,
+        parameters: params
+      };
+      var resp = await C.fn('send-whatsapp', payload);
+      if (resp && resp.ok === false) {
+        throw new Error(resp.error || 'رفض خادم WhatsApp إرسال القالب.');
+      }
+      return resp;
+    }
+
+    // Persistent UI state inside secAppts
+    var todayStr = todayISO();
+    var todayCount = rows.filter(function (r) { return r && r.starts_at && String(r.starts_at).slice(0, 10) === todayStr && r.status !== 'cancelled'; }).length;
+    var upcomingCount = rows.filter(function (r) { return r && r.starts_at && Date.parse(r.starts_at) >= Date.now() && r.status !== 'cancelled'; }).length;
+
+    var ui = {
+      activeTab: 'visit', // 'visit' | 'log' | 'scheduler'
+      editingId: null,
+      sectionId: sections.length ? String(sections[0].id) : '',
+      familyKey: '',
+      childId: '',
+      academicYear: currentAcademicYear(),
+      date: todayStr,
+      time: '09:00',
+      guardian: 'الأب',
+      topicSelect: VISIT_TOPICS[0],
+      customTopic: '',
+      receiverSelect: receiverOptions[0] || 'مدير المركز',
+      customReceiver: '',
+      notes: '',
+      saving: false
+    };
+
+    function getActiveTopic() {
+      return ui.topicSelect === '__custom__' ? String(ui.customTopic || '').trim() : String(ui.topicSelect || '').trim();
+    }
+    function getActiveReceiver() {
+      return ui.receiverSelect === '__custom__' ? String(ui.customReceiver || '').trim() : String(ui.receiverSelect || '').trim();
+    }
+
+    function getKidsInSection(secId) {
+      return kids.filter(function (k) {
+        if (!k || !k.id) return false;
+        if (k.active === false) return false;
+        return String(k.section_id || '') === String(secId || '');
+      }).sort(function (a, b) {
+        return String(a.full_name || '').localeCompare(String(b.full_name || ''), 'ar');
+      });
+    }
+
+    function getFamiliesInSection(secId) {
+      var list = getKidsInSection(secId);
+      var map = {};
+      var order = [];
+      list.forEach(function (k) {
+        var fam = extractFamilyName(k);
+        if (!map[fam]) {
+          map[fam] = [];
+          order.push(fam);
+        }
+        map[fam].push(k);
+      });
+      order.sort(function (a, b) { return a.localeCompare(b, 'ar'); });
+      return order.map(function (fam) { return { family: fam, kids: map[fam] }; });
+    }
+
+    function getSelectedChild() {
+      if (!ui.childId) return null;
+      for (var i = 0; i < kids.length; i++) {
+        if (String(kids[i].id) === String(ui.childId)) return kids[i];
+      }
+      return null;
+    }
+
+    function getVisitsForChild(childId) {
+      if (!childId) return [];
+      return rows.filter(function (r) { return String(r.child_id || '') === String(childId); });
+    }
+
+    // Group appointment modal (preserved for All Parents / Multiple Sections announcements)
+    function openGroupApptModal(a) {
       var toLocalDt = function (iso) {
         if (!iso) return '';
         var dObj = new Date(iso);
         if (isNaN(dObj.getTime())) return String(iso).slice(0, 16);
-        var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-        return dObj.getFullYear() + '-' + pad(dObj.getMonth() + 1) + '-' + pad(dObj.getDate()) + 'T' + pad(dObj.getHours()) + ':' + pad(dObj.getMinutes());
+        return dObj.getFullYear() + '-' + pad2(dObj.getMonth() + 1) + '-' + pad2(dObj.getDate()) + 'T' + pad2(dObj.getHours()) + ':' + pad2(dObj.getMinutes());
       };
-      var state = {
-        mode: a ? (a.audience === 'all' ? 'all' : 'single_parent') : 'all',
-        sectionId: kid0 ? String(kid0.section_id || '') : '',
-        childId: kid0 ? String(kid0.id || '') : '',
+      var gState = {
+        mode: a ? (a.audience === 'all' ? 'all' : 'sections') : 'all',
         selectedSections: {},
         title: (a && a.title) || '',
         starts_at: toLocalDt(a && a.starts_at),
@@ -13767,253 +14027,856 @@
       });
       var card = h('div', {
         class: 'dah-glass-modal',
-        style: 'width:100%; max-width:580px; max-height:92vh; overflow-y:auto; background:#FFFFFF; border:1.5px solid rgba(147,197,253,0.65); border-radius:20px; box-shadow:0 24px 64px rgba(15,35,66,0.24); padding:22px 22px 18px; direction:rtl; color:#0F2C59;'
+        style: 'width:100%; max-width:560px; max-height:92vh; overflow-y:auto; background:#FFFFFF; border:1.5px solid rgba(147,197,253,0.65); border-radius:20px; box-shadow:0 24px 64px rgba(15,35,66,0.24); padding:22px; direction:rtl; color:#0F2C59;'
       });
       overlay.appendChild(card);
       document.body.appendChild(overlay);
+      function closeM() { if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) closeM(); });
 
-      function closeModal() {
-        if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      }
-      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) closeModal(); });
-
-      card.appendChild(h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; padding-bottom:12px; border-bottom:1px solid #E2E8F0;' },
+      card.appendChild(h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:10px; border-bottom:1px solid #E2E8F0;' },
         h('div', null,
-          h('h3', { style: 'margin:0; font-size:17px; font-weight:900; color:#0F2C59;', text: a ? 'تعديل موعد' : 'إرسال موعد جديد للأولياء' }),
-          h('div', { style: 'font-size:12px; color:#475569; margin-top:2px;', text: 'اختر المستلمين أولاً، ثم حدّد موضوع الموعد وتوقيت البداية والنهاية.' })
+          h('h3', { style: 'margin:0; font-size:17px; font-weight:900; color:#0F2C59;', text: a ? 'تعديل موعد جماعي' : 'برمجة موعد أو نشاط جماعي للأولياء' }),
+          h('div', { style: 'font-size:12px; color:#475569; margin-top:2px;', text: 'يُرسل هذا الموعد لجميع الأولياء أو لأقسام محددة دفعة واحدة.' })
         ),
-        h('button', { type: 'button', style: 'background:#F1F5F9; border:1px solid #CBD5E1; color:#0F2C59; width:34px; height:34px; border-radius:10px; font-weight:800; cursor:pointer;', text: '✕', onclick: closeModal })
+        h('button', { type: 'button', style: 'background:#F1F5F9; border:1px solid #CBD5E1; color:#0F2C59; width:34px; height:34px; border-radius:10px; font-weight:800; cursor:pointer;', text: '✕', onclick: closeM })
       ));
 
-      // Step 1: Audience (All / Single Parent / Sections)
-      var audWrap = h('div', { style: 'margin-bottom:14px;' });
-      audWrap.appendChild(h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:8px;', text: '1. لمن يُوجَّه هذا الموعد؟ *' }));
-      var audGrid = h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:8px;' });
-      var modeDefs = [
-        { id: 'all', title: 'لكل الأولياء (جماعي)', sub: 'يظهر لجميع الأولياء' },
-        { id: 'single_parent', title: 'لولي معيّن', sub: 'اختيار القسم ثم الطالب' },
-        { id: 'sections', title: 'لأقسام محددة', sub: 'اختيار قسم أو أكثر' }
-      ];
+      var modeRow = h('div', { style: 'display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;' });
       var modeBtns = {};
-      modeDefs.forEach(function (md) {
-        var b = h('button', {
-          type: 'button',
-          style: 'text-align:right; padding:10px 12px; border-radius:12px; border:1.5px solid #CBD5E1; background:#F8FAFC; color:#0F2C59; cursor:pointer;'
-        },
-          h('div', { style: 'font-size:13px; font-weight:800; color:#0F2C59;', text: md.title }),
-          h('div', { style: 'font-size:11px; color:#475569; margin-top:2px;', text: md.sub })
+      [{ id: 'all', title: 'لكل الأولياء (جماعي)', sub: 'يظهر لجميع الأولياء' }, { id: 'sections', title: 'لأقسام محددة', sub: 'اختيار قسم أو أكثر' }].forEach(function (md) {
+        var b = h('button', { type: 'button', style: 'text-align:right; padding:10px 12px; border-radius:12px; border:1.5px solid #CBD5E1; background:#F8FAFC; color:#0F2C59; cursor:pointer; font-family:inherit;' },
+          h('div', { style: 'font-size:13px; font-weight:800;', text: md.title }),
+          h('div', { style: 'font-size:11px; color:#475569;', text: md.sub })
         );
-        b.onclick = function () { state.mode = md.id; renderDynamicTarget(); };
+        b.onclick = function () { gState.mode = md.id; renderGTarget(); };
         modeBtns[md.id] = b;
-        audGrid.appendChild(b);
+        modeRow.appendChild(b);
       });
-      audWrap.appendChild(audGrid);
-      card.appendChild(audWrap);
+      card.appendChild(modeRow);
 
-      var targetBox = h('div', { style: 'margin-bottom:14px;' });
+      var targetBox = h('div', { style: 'margin-bottom:12px;' });
       card.appendChild(targetBox);
 
-      // Step 2: Subject
-      var titleInput = h('input', {
-        type: 'text', maxlength: '150', value: state.title,
-        placeholder: 'مثال: موعد لقاء التقييم الفردي للثلاثي الأول...',
-        style: 'width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13.5px; font-family:inherit; background:#FFF; color:#0F2C59;'
+      var titleInput = h('input', { type: 'text', maxlength: '150', value: gState.title, placeholder: 'مثال: اجتماع عام للأولياء...', class: 'dah-visits-input' });
+      var startsInput = h('input', { type: 'datetime-local', value: gState.starts_at, class: 'dah-visits-input' });
+      var endsInput = h('input', { type: 'datetime-local', value: gState.ends_at, class: 'dah-visits-input' });
+      var descInput = h('textarea', { rows: '3', maxlength: '2000', placeholder: 'تفاصيل إضافية (اختياري)...', class: 'dah-visits-textarea' });
+      descInput.value = gState.description;
+      var errBox = h('div', { style: 'display:none; margin-bottom:10px; padding:9px 12px; border-radius:10px; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; font-size:12.5px; font-weight:700;' });
+
+      card.appendChild(h('div', { class: 'dah-visits-field', style: 'margin-bottom:10px;' }, h('label', { text: 'موضوع الموعد / النشاط *' }), titleInput));
+      card.appendChild(h('div', { class: 'dah-visits-grid-2', style: 'margin-bottom:10px;' },
+        h('div', { class: 'dah-visits-field' }, h('label', { text: 'بداية الموعد *' }), startsInput),
+        h('div', { class: 'dah-visits-field' }, h('label', { text: 'نهاية الموعد (اختياري)' }), endsInput)
+      ));
+      card.appendChild(h('div', { class: 'dah-visits-field', style: 'margin-bottom:12px;' }, h('label', { text: 'تفاصيل إضافية' }), descInput));
+      card.appendChild(errBox);
+
+      function renderGTarget() {
+        Object.keys(modeBtns).forEach(function (k) {
+          var on = k === gState.mode;
+          modeBtns[k].style.borderColor = on ? '#2563EB' : '#CBD5E1';
+          modeBtns[k].style.background = on ? '#DBEAFE' : '#F8FAFC';
+        });
+        targetBox.textContent = '';
+        if (gState.mode === 'all') {
+          targetBox.appendChild(h('div', { style: 'padding:9px 12px; border-radius:10px; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; font-size:12.5px; font-weight:700;', text: 'سيظهر هذا الموعد لجميع الأولياء في فضاء الأولياء.' }));
+          return;
+        }
+        var boxS = h('div', { style: 'padding:10px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1;' });
+        var chips = h('div', { style: 'display:flex; flex-wrap:wrap; gap:6px;' });
+        sections.forEach(function (s) {
+          var sid = String(s.id);
+          var on = !!gState.selectedSections[sid];
+          var cb = h('input', { type: 'checkbox' });
+          cb.checked = on;
+          cb.onchange = function () { gState.selectedSections[sid] = cb.checked; renderGTarget(); };
+          chips.appendChild(h('label', { style: 'display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border-radius:9px; cursor:pointer; font-size:12px; font-weight:700; border:1.5px solid ' + (on ? '#2563EB' : '#CBD5E1') + '; background:' + (on ? '#DBEAFE' : '#FFF') + '; color:#0F2C59;' }, cb, h('span', { text: s.name })));
+        });
+        boxS.appendChild(chips);
+        targetBox.appendChild(boxS);
+      }
+
+      card.appendChild(h('div', { style: 'display:flex; gap:8px; padding-top:10px; border-top:1px solid #E2E8F0;' },
+        h('button', {
+          type: 'button',
+          class: 'dah-visits-btn-primary',
+          text: 'حفظ الموعد الجماعي',
+          onclick: async function () {
+            errBox.style.display = 'none';
+            var tv = String(titleInput.value || '').trim();
+            var sv = String(startsInput.value || '').trim();
+            var ev = String(endsInput.value || '').trim();
+            var dv = String(descInput.value || '').trim() || null;
+            if (!tv) { errBox.textContent = 'يرجى كتابة موضوع الموعد.'; errBox.style.display = 'block'; return; }
+            if (!sv) { errBox.textContent = 'يرجى تحديد تاريخ ووقت بداية الموعد.'; errBox.style.display = 'block'; return; }
+            if (ev && ev < sv) { errBox.textContent = 'وقت النهاية يجب أن يكون بعد وقت البداية.'; errBox.style.display = 'block'; return; }
+            try {
+              var sIso = new Date(sv).toISOString();
+              var eIso = ev ? new Date(ev).toISOString() : null;
+              if (gState.mode === 'all') {
+                var pAll = { title: tv, starts_at: sIso, ends_at: eIso, location: null, audience: 'all', child_id: null, description: dv, status: gState.status || 'scheduled' };
+                if (a) await C.rest('PATCH', '/appointments?id=eq.' + uid(a.id), pAll);
+                else await C.rest('POST', '/appointments', pAll);
+              } else {
+                var chosen = Object.keys(gState.selectedSections).filter(function (id) { return gState.selectedSections[id]; });
+                if (!chosen.length) { errBox.textContent = 'يرجى اختيار قسم واحد على الأقل.'; errBox.style.display = 'block'; return; }
+                var tKids = kids.filter(function (k) { return chosen.indexOf(String(k.section_id)) >= 0; });
+                if (!tKids.length) { errBox.textContent = 'لا يوجد طلبة في الأقسام المختارة.'; errBox.style.display = 'block'; return; }
+                var batch = tKids.map(function (k) {
+                  return { title: tv, starts_at: sIso, ends_at: eIso, location: null, audience: 'child', child_id: k.id, description: dv, status: 'scheduled' };
+                });
+                await C.rest('POST', '/appointments', batch);
+              }
+              closeM();
+              bust();
+              toast('تم حفظ الموعد الجماعي بنجاح.', 'ok');
+              go('appts');
+            } catch (ex) {
+              errBox.textContent = (ex && ex.message) || 'تعذر حفظ الموعد.';
+              errBox.style.display = 'block';
+            }
+          }
+        }),
+        h('button', { type: 'button', class: 'dah-visits-btn-secondary', text: 'إلغاء', onclick: closeM })
+      ));
+      renderGTarget();
+    }
+
+    // Student Visit History Modal ("قائمة الزيارات للطالب" — matching the video)
+    function openStudentHistoryModal(child) {
+      if (!child) return;
+      var visits = getVisitsForChild(child.id);
+      var pInfo = resolveChildParentInfo(child);
+
+      var overlay = h('div', {
+        class: 'dah-appt-modal-backdrop',
+        style: 'position:fixed; inset:0; z-index:9999; background:rgba(15,35,66,0.52); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:16px;'
       });
-      card.appendChild(h('div', { style: 'margin-bottom:12px;' },
-        h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: '2. موضوع الموعد *' }),
-        titleInput
+      var card = h('div', {
+        class: 'dah-glass-modal',
+        style: 'width:100%; max-width:740px; max-height:88vh; overflow-y:auto; background:#FFFFFF; border:1.5px solid rgba(147,197,253,0.7); border-radius:20px; box-shadow:0 24px 64px rgba(15,35,66,0.26); padding:22px; direction:rtl; color:#172F50;'
+      });
+      overlay.appendChild(card);
+      document.body.appendChild(overlay);
+      function closeM() { if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay); }
+      overlay.addEventListener('click', function (ev) { if (ev.target === overlay) closeM(); });
+
+      card.appendChild(h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid #E2E8F0;' },
+        h('div', null,
+          h('h3', { style: 'margin:0; font-size:17px; font-weight:900; color:#172F50;', text: 'قائمة الزيارات والمواعيد للطالب: ' + child.full_name }),
+          h('div', { style: 'font-size:12.5px; color:#475569; margin-top:3px;', text: (child.membership_no ? ('رقم الانخراط: ' + child.membership_no + ' • ') : '') + 'إجمالي الزيارات المسجلة: ' + visits.length })
+        ),
+        h('button', { type: 'button', style: 'background:#F1F5F9; border:1px solid #CBD5E1; color:#172F50; width:34px; height:34px; border-radius:10px; font-weight:800; cursor:pointer;', text: '✕', onclick: closeM })
       ));
 
-      // Step 3: Start & End Date/Time (NO Location!)
-      var startsInput = h('input', {
-        type: 'datetime-local', value: state.starts_at,
-        style: 'width:100%; box-sizing:border-box; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13px; background:#FFF; color:#0F2C59;'
+      if (!visits.length) {
+        card.appendChild(h('div', { style: 'padding:28px; text-align:center; background:#F8FAFC; border:1px dashed #CBD5E1; border-radius:14px; color:#64748B; font-weight:700;', text: 'لا توجد زيارات أو مواعيد مسجلة لهذا الطالب بعد.' }));
+        return;
+      }
+
+      var listWrap = h('div', { style: 'display:flex; flex-direction:column; gap:10px;' });
+      visits.forEach(function (r) {
+        var meta = parseVisitDescription(r.description, r.location);
+        var dtParts = extractDateAndTime(r.starts_at);
+        var waBtn = h('button', {
+          type: 'button',
+          style: 'padding:6px 11px; border-radius:9px; border:none; background:linear-gradient(135deg,#154C9A,#2575EB); color:#FFF; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit;',
+          text: 'إرسال عبر WhatsApp',
+          onclick: async function () {
+            waBtn.disabled = true;
+            waBtn.textContent = 'جارٍ الإرسال...';
+            try {
+              await sendWhatsAppTemplateForAppt(child, dtParts.date, dtParts.time, r.title, r.id);
+              toast('تم إرسال دعوة الموعد عبر قالب WhatsApp بنجاح.', 'ok');
+              waBtn.textContent = 'تم الإرسال ✓';
+            } catch (err) {
+              toast((err && err.message) || 'تعذر إرسال دعوة WhatsApp.', 'bad');
+              waBtn.disabled = false;
+              waBtn.textContent = 'إرسال عبر WhatsApp';
+            }
+          }
+        });
+        if (!pInfo.normPhone) {
+          waBtn.disabled = true;
+          waBtn.title = 'رقم الهاتف غير مسجل';
+        }
+
+        listWrap.appendChild(h('div', { style: 'background:#F8FAFC; border:1px solid #CBD5E1; border-right:4px solid #244B78; border-radius:13px; padding:12px 14px; display:flex; flex-direction:column; gap:8px;' },
+          h('div', { style: 'display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;' },
+            h('strong', { style: 'font-size:0.94rem; color:#172F50;', text: r.title || 'موعد زيارة' }),
+            badge(r.status === 'cancelled' ? 'ملغى' : 'قائم', r.status === 'cancelled' ? 'bad' : 'ok')
+          ),
+          h('div', { style: 'display:flex; flex-wrap:wrap; gap:12px; font-size:0.8rem; color:#334155; font-weight:600;' },
+            h('span', { text: 'التاريخ: ' + formatDateDMY(dtParts.date) + ' (' + getArabicWeekday(dtParts.date) + ')' }),
+            h('span', { text: 'الساعة: ' + dtParts.time }),
+            h('span', { text: 'ولي الأمر: ' + (meta.guardian || '—') }),
+            h('span', { text: 'المستقبل: ' + (meta.receiver || r.location || '—') }),
+            h('span', { text: 'السنة: ' + (meta.academicYear || '—') })
+          ),
+          meta.notes ? h('div', { style: 'font-size:0.79rem; color:#475569; background:#FFF; border:1px solid #E2E8F0; border-radius:8px; padding:6px 10px;', text: 'ملاحظات: ' + meta.notes }) : null,
+          h('div', { style: 'display:flex; flex-wrap:wrap; gap:7px; padding-top:4px;' },
+            waBtn,
+            h('button', {
+              type: 'button',
+              style: 'padding:6px 11px; border-radius:9px; border:1px solid #CBD5E1; background:#FFF; color:#172F50; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit;',
+              text: 'تعديل في الاستمارة',
+              onclick: function () {
+                closeM();
+                loadApptIntoForm(r);
+              }
+            }),
+            h('button', {
+              type: 'button',
+              style: 'padding:6px 11px; border-radius:9px; border:1px solid #FCA5A5; background:#FEF2F2; color:#991B1B; font-size:12px; font-weight:800; cursor:pointer; font-family:inherit;',
+              text: 'حذف',
+              onclick: async function () {
+                if (!(await ask({ title: 'حذف الموعد؟', msg: 'سيُحذف هذا الموعد نهائيًا.', ok: 'حذف', danger: true }))) return;
+                await C.rest('DELETE', '/appointments?id=eq.' + uid(r.id));
+                closeM();
+                bust();
+                toast('تم حذف الموعد.', 'ok');
+                go('appts');
+              }
+            })
+          )
+        ));
       });
-      var endsInput = h('input', {
-        type: 'datetime-local', value: state.ends_at,
-        style: 'width:100%; box-sizing:border-box; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13px; background:#FFF; color:#0F2C59;'
-      });
-      card.appendChild(h('div', { style: 'display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:12px;' },
+      card.appendChild(listWrap);
+    }
+
+    function loadApptIntoForm(r) {
+      if (!r || r.audience === 'all' || !r.child_id) {
+        openGroupApptModal(r);
+        return;
+      }
+      var k = kids.filter(function (x) { return String(x.id) === String(r.child_id); })[0];
+      if (k) {
+        ui.sectionId = String(k.section_id || '');
+        ui.familyKey = extractFamilyName(k);
+        ui.childId = String(k.id);
+      }
+      var dtParts = extractDateAndTime(r.starts_at);
+      var meta = parseVisitDescription(r.description, r.location);
+      ui.editingId = r.id;
+      ui.academicYear = meta.academicYear || currentAcademicYear();
+      ui.date = dtParts.date;
+      ui.time = dtParts.time;
+      ui.guardian = GUARDIAN_CHOICES.indexOf(meta.guardian) >= 0 ? meta.guardian : 'الأب';
+      if (VISIT_TOPICS.indexOf(r.title) >= 0) {
+        ui.topicSelect = r.title;
+        ui.customTopic = '';
+      } else {
+        ui.topicSelect = '__custom__';
+        ui.customTopic = r.title || '';
+      }
+      var recVal = meta.receiver || r.location || '';
+      if (!recVal) {
+        ui.receiverSelect = receiverOptions[0] || 'مدير المركز';
+        ui.customReceiver = '';
+      } else if (receiverOptions.indexOf(recVal) >= 0) {
+        ui.receiverSelect = recVal;
+        ui.customReceiver = '';
+      } else {
+        ui.receiverSelect = '__custom__';
+        ui.customReceiver = recVal;
+      }
+      ui.notes = meta.notes || '';
+      ui.activeTab = 'visit';
+      renderRoot();
+    }
+
+    // Build root container
+    var shell = h('div', { class: 'dah-visits-shell' });
+    v.textContent = '';
+    v.appendChild(shell);
+
+    function renderRoot() {
+      shell.textContent = '';
+
+      // 1. Hero Header
+      shell.appendChild(h('div', { class: 'dah-visits-hero' },
         h('div', null,
-          h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: '3. بداية الموعد *' }),
-          startsInput
+          h('h2', { text: 'نظام المواعيد وزيارات الأولياء' }),
+          h('p', { text: 'اختيار متدرج (القسم ← اللقب ← الطالب) مع الحفظ الفوري والإرسال بقالب WhatsApp الرسمي المتغير تلقائيًا' })
         ),
-        h('div', null,
-          h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: '4. نهاية الموعد (اختياري)' }),
-          endsInput
+        h('div', { class: 'dah-visits-kpis' },
+          h('div', { class: 'dah-visits-kpi' }, h('strong', { text: String(rows.length) }), h('span', { text: 'إجمالي المواعيد' })),
+          h('div', { class: 'dah-visits-kpi' }, h('strong', { text: String(todayCount) }), h('span', { text: 'مواعيد اليوم' })),
+          h('div', { class: 'dah-visits-kpi' }, h('strong', { text: String(upcomingCount) }), h('span', { text: 'المواعيد القادمة' }))
         )
       ));
 
-      var descInput = h('textarea', {
-        rows: '3', maxlength: '2000', placeholder: 'تفاصيل أو ملاحظات إضافية للولي (اختياري)...',
-        style: 'width:100%; box-sizing:border-box; padding:10px 12px; border:1.5px solid #CBD5E1; border-radius:11px; font-size:13px; font-family:inherit; background:#FFF; color:#0F2C59; resize:vertical;'
+      // 2. Navigation Tabs
+      var tabsBar = h('div', { class: 'dah-visits-tabs' });
+      [
+        { id: 'visit', label: 'برمجة زيارة / موعد ولي أمر', badge: null },
+        { id: 'log', label: 'سجل المواعيد المبرمجة', badge: String(rows.length) },
+        { id: 'scheduler', label: 'التوزيع الآلي لمواعيد التقييم', badge: null }
+      ].forEach(function (t) {
+        var btn = h('button', {
+          type: 'button',
+          class: 'dah-visits-tab' + (ui.activeTab === t.id ? ' is-active' : ''),
+          onclick: function () { ui.activeTab = t.id; renderRoot(); }
+        },
+          h('span', { text: t.label }),
+          t.badge !== null ? h('span', { class: 'dah-visits-tab-badge', text: t.badge }) : null
+        );
+        tabsBar.appendChild(btn);
       });
-      descInput.value = state.description;
-      card.appendChild(h('div', { style: 'margin-bottom:14px;' },
-        h('label', { style: 'display:block; font-size:13px; font-weight:800; color:#0F2C59; margin-bottom:5px;', text: 'تفاصيل إضافية (اختياري)' }),
-        descInput
-      ));
+      shell.appendChild(tabsBar);
 
-      var errBox = h('div', { style: 'display:none; margin-bottom:12px; padding:9px 12px; border-radius:10px; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; font-size:12.5px; font-weight:700;' });
-      card.appendChild(errBox);
+      var bodyHost = h('div', null);
+      shell.appendChild(bodyHost);
 
-      function renderDynamicTarget() {
-        Object.keys(modeBtns).forEach(function (k) {
-          var active = (k === state.mode);
-          modeBtns[k].style.borderColor = active ? '#2563EB' : '#CBD5E1';
-          modeBtns[k].style.background = active ? '#DBEAFE' : '#F8FAFC';
-        });
-        targetBox.innerHTML = '';
-
-        if (state.mode === 'all') {
-          targetBox.appendChild(h('div', {
-            style: 'padding:10px 12px; border-radius:11px; background:#EFF6FF; border:1px solid #BFDBFE; color:#1E40AF; font-size:12.5px; font-weight:700;',
-            text: 'سيظهر هذا الموعد لجميع الأولياء في فضاء الأولياء.'
-          }));
-          return;
-        }
-
-        if (state.mode === 'single_parent') {
-          var box = h('div', { style: 'padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1; display:grid; gap:10px;' });
-          var secSel = h('select', { style: 'width:100%; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:10px; font-size:13px; background:#FFF; color:#0F2C59;' });
-          secSel.appendChild(h('option', { value: '', text: '— اختر القسم أولاً —' }));
-          sections.forEach(function (s) {
-            var o = h('option', { value: String(s.id), text: s.name });
-            if (String(s.id) === String(state.sectionId)) o.selected = true;
-            secSel.appendChild(o);
+      if (ui.activeTab === 'visit') {
+        renderVisitWorkspace(bodyHost);
+      } else if (ui.activeTab === 'log') {
+        renderAppointmentsLog(bodyHost);
+      } else if (ui.activeTab === 'scheduler') {
+        if (window.DEEvalScheduler && typeof window.DEEvalScheduler.mountSchedulerUI === 'function') {
+          window.DEEvalScheduler.mountSchedulerUI(bodyHost, {
+            h: h, C: C, toast: toast, ask: ask,
+            kids: kids, sections: sections, parents: parents, parentChildren: parentChildren
           });
-          var kidSel = h('select', { style: 'width:100%; padding:9px 11px; border:1.5px solid #CBD5E1; border-radius:10px; font-size:13px; background:#FFF; color:#0F2C59;' });
-          function fillKids() {
-            kidSel.innerHTML = '';
-            var flt = state.sectionId ? kids.filter(function (k) { return String(k.section_id) === String(state.sectionId); }) : [];
-            if (!state.sectionId) {
-              kidSel.appendChild(h('option', { value: '', text: '— اختر القسم أولاً لعرض الطلبة —' }));
-              kidSel.disabled = true;
-              return;
-            }
-            kidSel.disabled = false;
-            kidSel.appendChild(h('option', { value: '', text: flt.length ? '— اختر الطالب —' : 'لا يوجد طلبة في هذا القسم' }));
-            flt.forEach(function (k) {
-              var o = h('option', { value: String(k.id), text: (k.membership_no ? '[' + k.membership_no + '] ' : '') + k.full_name });
-              if (String(k.id) === String(state.childId)) o.selected = true;
-              kidSel.appendChild(o);
-            });
-          }
-          secSel.onchange = function () { state.sectionId = secSel.value; state.childId = ''; fillKids(); };
-          kidSel.onchange = function () { state.childId = kidSel.value; };
-          fillKids();
-          box.appendChild(h('div', null, h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#0F2C59; margin-bottom:4px;', text: 'القسم / الفوج *' }), secSel));
-          box.appendChild(h('div', null, h('label', { style: 'display:block; font-size:12.5px; font-weight:800; color:#0F2C59; margin-bottom:4px;', text: 'الطالب (يصل الموعد لوليّه مباشرة) *' }), kidSel));
-          targetBox.appendChild(box);
-          return;
-        }
-
-        if (state.mode === 'sections') {
-          var boxS = h('div', { style: 'padding:12px; border-radius:12px; background:#F8FAFC; border:1px solid #CBD5E1;' });
-          boxS.appendChild(h('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; flex-wrap:wrap; gap:6px;' },
-            h('span', { style: 'font-size:12.5px; font-weight:800; color:#0F2C59;', text: 'اختر الأقسام المستهدفة *' }),
-            h('div', { style: 'display:flex; gap:6px;' },
-              h('button', { type: 'button', style: 'padding:4px 9px; border-radius:8px; border:1px solid #93C5FD; background:#EFF6FF; color:#1E40AF; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'تحديد الكل', onclick: function () { sections.forEach(function (s) { state.selectedSections[String(s.id)] = true; }); renderDynamicTarget(); } }),
-              h('button', { type: 'button', style: 'padding:4px 9px; border-radius:8px; border:1px solid #CBD5E1; background:#FFF; color:#475569; font-size:11.5px; font-weight:700; cursor:pointer;', text: 'إلغاء التحديد', onclick: function () { state.selectedSections = {}; renderDynamicTarget(); } })
-            )
-          ));
-          var chips = h('div', { style: 'display:flex; flex-wrap:wrap; gap:7px;' });
-          var cnt = 0;
-          sections.forEach(function (s) {
-            var sid = String(s.id);
-            var on = !!state.selectedSections[sid];
-            var kCnt = kids.filter(function (k) { return String(k.section_id) === sid; }).length;
-            if (on) cnt += kCnt;
-            var chip = h('label', { style: 'display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:10px; cursor:pointer; font-size:12.5px; font-weight:700; border:1.5px solid ' + (on ? '#2563EB' : '#CBD5E1') + '; background:' + (on ? '#DBEAFE' : '#FFF') + '; color:#0F2C59;' });
-            var cb = h('input', { type: 'checkbox' });
-            cb.checked = on;
-            cb.onchange = function () { state.selectedSections[sid] = cb.checked; renderDynamicTarget(); };
-            chip.appendChild(cb);
-            chip.appendChild(h('span', { text: s.name + ' (' + kCnt + ')' }));
-            chips.appendChild(chip);
-          });
-          boxS.appendChild(chips);
-          boxS.appendChild(h('div', { style: 'margin-top:8px; font-size:12px; color:#1E40AF; font-weight:700;', text: 'إجمالي الطلبة المستهدفين: ' + cnt + ' طالب' }));
-          targetBox.appendChild(boxS);
+        } else {
+          bodyHost.appendChild(h('div', { class: 'card', style: 'padding:20px; text-align:center;', text: 'وحدة التوزيع الآلي غير محمّلة.' }));
         }
       }
+    }
 
-      async function handleSubmit() {
+    function renderVisitWorkspace(host) {
+      host.textContent = '';
+
+      // Quick Student Search Bar
+      var qsWrap = h('div', { class: 'dah-visits-quicksearch', style: 'margin-bottom:14px;' });
+      var qsInput = h('input', { type: 'search', placeholder: 'بحث سريع عن طالب بالاسم أو اللقب أو رقم الانخراط (أو اختر من القوائم المتدرجة أدناه)...', autocomplete: 'off' });
+      var qsDrop = h('div', { class: 'dah-visits-quicksearch-drop', hidden: true });
+      qsWrap.appendChild(makeSvgIcon('s-search'));
+      qsWrap.appendChild(qsInput);
+      qsWrap.appendChild(qsDrop);
+
+      qsInput.oninput = function () {
+        var q = String(qsInput.value || '').trim().toLowerCase();
+        qsDrop.textContent = '';
+        if (!q) { qsDrop.hidden = true; return; }
+        var matches = kids.filter(function (k) {
+          if (!k || k.active === false) return false;
+          var hay = (String(k.full_name || '') + ' ' + String(k.membership_no || '') + ' ' + extractFamilyName(k)).toLowerCase();
+          return hay.indexOf(q) >= 0;
+        }).slice(0, 12);
+        if (!matches.length) {
+          qsDrop.appendChild(h('div', { style: 'padding:10px 12px; font-size:0.84rem; color:#64748B; text-align:center;', text: 'لا توجد نتائج مطابقة.' }));
+          qsDrop.hidden = false;
+          return;
+        }
+        matches.forEach(function (k) {
+          var secName = nameOf(sections, k.section_id, 'name');
+          qsDrop.appendChild(h('button', {
+            type: 'button',
+            class: 'dah-visits-qs-item',
+            onclick: function () {
+              ui.sectionId = String(k.section_id || '');
+              ui.familyKey = extractFamilyName(k);
+              ui.childId = String(k.id);
+              ui.editingId = null;
+              qsInput.value = '';
+              qsDrop.hidden = true;
+              renderVisitWorkspace(host);
+            }
+          },
+            h('span', { style: 'font-weight:800;', text: (k.membership_no ? ('[' + k.membership_no + '] ') : '') + k.full_name }),
+            h('span', { class: 'dah-visits-item-sub', text: secName })
+          ));
+        });
+        qsDrop.hidden = false;
+      };
+      host.appendChild(qsWrap);
+
+      // 4-Panel Cascading Grid: Sections -> Families -> Full Student Name -> Form
+      var workspace = h('div', { class: 'dah-visits-workspace' });
+      host.appendChild(workspace);
+
+      // Column 1: Sections (الأقسام)
+      var col1 = h('div', { class: 'dah-visits-col' });
+      col1.appendChild(h('div', { class: 'dah-visits-col-head' },
+        h('div', { class: 'dah-visits-col-title' }, h('span', { class: 'dah-visits-step-num', text: '1' }), h('span', { text: 'الأقسام' })),
+        h('span', { class: 'dah-visits-col-count', text: String(sections.length) })
+      ));
+      var col1Body = h('div', { class: 'dah-visits-col-body' });
+      sections.forEach(function (sec) {
+        var sid = String(sec.id);
+        var countK = getKidsInSection(sid).length;
+        var selected = sid === String(ui.sectionId);
+        col1Body.appendChild(h('button', {
+          type: 'button',
+          class: 'dah-visits-item' + (selected ? ' is-selected' : ''),
+          onclick: function () {
+            ui.sectionId = sid;
+            ui.familyKey = '';
+            ui.childId = '';
+            ui.editingId = null;
+            renderVisitWorkspace(host);
+          }
+        },
+          h('span', { text: sec.name }),
+          h('span', { class: 'dah-visits-item-sub', text: String(countK) })
+        ));
+      });
+      col1.appendChild(col1Body);
+      workspace.appendChild(col1);
+
+      // Column 2: Families / Last Names (الألقاب)
+      var families = ui.sectionId ? getFamiliesInSection(ui.sectionId) : [];
+      var col2 = h('div', { class: 'dah-visits-col' });
+      col2.appendChild(h('div', { class: 'dah-visits-col-head' },
+        h('div', { class: 'dah-visits-col-title' }, h('span', { class: 'dah-visits-step-num', text: '2' }), h('span', { text: 'الألقاب' })),
+        h('span', { class: 'dah-visits-col-count', text: String(families.length) })
+      ));
+      var col2Body = h('div', { class: 'dah-visits-col-body' });
+      if (!ui.sectionId) {
+        col2Body.appendChild(h('div', { class: 'dah-visits-empty-col', text: 'اختر القسم أولاً لعرض قائمة الألقاب.' }));
+      } else if (!families.length) {
+        col2Body.appendChild(h('div', { class: 'dah-visits-empty-col', text: 'لا يوجد طلبة مسجلون في هذا القسم.' }));
+      } else {
+        families.forEach(function (fObj) {
+          var selected = fObj.family === ui.familyKey;
+          col2Body.appendChild(h('button', {
+            type: 'button',
+            class: 'dah-visits-item' + (selected ? ' is-selected' : ''),
+            onclick: function () {
+              ui.familyKey = fObj.family;
+              ui.editingId = null;
+              // Auto-select the student immediately if only 1 child in this family/section
+              ui.childId = fObj.kids.length === 1 ? String(fObj.kids[0].id) : '';
+              renderVisitWorkspace(host);
+            }
+          },
+            h('span', { text: fObj.family }),
+            fObj.kids.length > 1 ? h('span', { class: 'dah-visits-item-sub', text: String(fObj.kids.length) }) : null
+          ));
+        });
+      }
+      col2.appendChild(col2Body);
+      workspace.appendChild(col2);
+
+      // Column 3: Full Student Name (الطالب)
+      var matchingFamily = families.filter(function (f) { return f.family === ui.familyKey; })[0];
+      var famKids = matchingFamily ? matchingFamily.kids : [];
+      var col3 = h('div', { class: 'dah-visits-col' });
+      col3.appendChild(h('div', { class: 'dah-visits-col-head' },
+        h('div', { class: 'dah-visits-col-title' }, h('span', { class: 'dah-visits-step-num', text: '3' }), h('span', { text: 'اسم الطالب' })),
+        h('span', { class: 'dah-visits-col-count', text: String(famKids.length) })
+      ));
+      var col3Body = h('div', { class: 'dah-visits-col-body' });
+      if (!ui.familyKey) {
+        col3Body.appendChild(h('div', { class: 'dah-visits-empty-col', text: 'اختر اللقب من العمود الثاني لعرض اسم الطالب الكامل.' }));
+      } else if (!famKids.length) {
+        col3Body.appendChild(h('div', { class: 'dah-visits-empty-col', text: 'لا يوجد طالب مطابق.' }));
+      } else {
+        famKids.forEach(function (k) {
+          var selected = String(k.id) === String(ui.childId);
+          col3Body.appendChild(h('button', {
+            type: 'button',
+            class: 'dah-visits-item' + (selected ? ' is-selected' : ''),
+            onclick: function () {
+              ui.childId = String(k.id);
+              ui.editingId = null;
+              renderVisitWorkspace(host);
+            }
+          },
+            h('span', { text: k.full_name }),
+            k.membership_no ? h('span', { class: 'dah-visits-item-sub', text: String(k.membership_no) }) : null
+          ));
+        });
+      }
+      col3.appendChild(col3Body);
+      workspace.appendChild(col3);
+
+      // Column 4: Professional Visit & Appointment Form + Live WhatsApp Template Preview
+      var formPanel = h('div', { class: 'dah-visits-form-panel' });
+      workspace.appendChild(formPanel);
+
+      var selChild = getSelectedChild();
+      var pInfo = resolveChildParentInfo(selChild);
+      var childVisitsCount = selChild ? getVisitsForChild(selChild.id).length : 0;
+
+      // Student Banner at top of form
+      if (selChild) {
+        var secLabel = nameOf(sections, selChild.section_id, 'name');
+        var phonePill = pInfo.normPhone
+          ? h('span', { class: 'dah-visits-phone-pill is-ok', dir: 'ltr', text: 'WhatsApp: ' + pInfo.normPhone })
+          : h('button', {
+              type: 'button',
+              class: 'dah-visits-phone-pill is-missing',
+              style: 'cursor:pointer; font-family:inherit;',
+              text: 'رقم الهاتف غير مسجل — اضغط للتصحيح',
+              onclick: function () { openFixWhatsAppPhoneModal(selChild, pInfo.rawPhone); }
+            });
+
+        formPanel.appendChild(h('div', { class: 'dah-visits-student-banner' },
+          h('div', { style: 'display:flex; align-items:center; gap:11px;' },
+            h('div', { class: 'dah-visits-student-id', text: selChild.membership_no ? String(selChild.membership_no) : '—' }),
+            h('div', null,
+              h('div', { class: 'dah-visits-student-name', text: selChild.full_name }),
+              h('div', { class: 'dah-visits-student-meta', text: 'القسم: ' + secLabel + (ui.editingId ? ' • وضع تعديل موعد قائم' : '') })
+            )
+          ),
+          phonePill
+        ));
+      } else {
+        formPanel.appendChild(h('div', { class: 'dah-visits-student-banner', style: 'justify-content:center; text-align:center;' },
+          h('div', { style: 'font-size:0.9rem; font-weight:800; color:#244B78;', text: 'اختر القسم ← اللقب ← الطالب من القوائم الجانبية لبدء تسجيل الموعد وإرسال دعوة WhatsApp' })
+        ));
+      }
+
+      // Row 1: Academic Year + Date + Time
+      var yearInput = h('input', { type: 'text', class: 'dah-visits-input', value: ui.academicYear, placeholder: '2026/2027' });
+      var dateInput = h('input', { type: 'date', class: 'dah-visits-input', value: ui.date });
+      var dayHint = h('span', { style: 'font-size:0.75rem; color:#244B78; font-weight:700;', text: getArabicWeekday(ui.date) ? ('يوم ' + getArabicWeekday(ui.date) + ' — ' + formatDateDMY(ui.date)) : '' });
+      var timeInput = h('input', { type: 'time', class: 'dah-visits-input', value: ui.time });
+
+      var timeChipsWrap = h('div', { class: 'dah-visits-time-chips' });
+      var timeChipBtns = [];
+      QUICK_TIMES.forEach(function (tm) {
+        var b = h('button', {
+          type: 'button',
+          class: 'dah-visits-time-chip' + (ui.time === tm ? ' is-active' : ''),
+          text: tm,
+          onclick: function () {
+            ui.time = tm;
+            timeInput.value = tm;
+            timeChipBtns.forEach(function (x) { x.classList.toggle('is-active', x.textContent === tm); });
+            updateLivePreview();
+          }
+        });
+        timeChipBtns.push(b);
+        timeChipsWrap.appendChild(b);
+      });
+
+      formPanel.appendChild(h('div', { class: 'dah-visits-grid-3' },
+        h('div', { class: 'dah-visits-field' }, h('label', { text: 'السنة الدراسية' }), yearInput),
+        h('div', { class: 'dah-visits-field' }, h('label', { text: 'اليوم (التاريخ) *' }), dateInput, dayHint),
+        h('div', { class: 'dah-visits-field' }, h('label', { text: 'الساعة *' }), timeInput)
+      ));
+      formPanel.appendChild(timeChipsWrap);
+
+      // Row 2: Guardian Selector (ولي الأمر: الأب / الأم / الأب والأم / الولي الشرعي)
+      var guardianSeg = h('div', { class: 'dah-visits-guardian-seg' });
+      var guardianBtns = [];
+      GUARDIAN_CHOICES.forEach(function (g) {
+        var gb = h('button', {
+          type: 'button',
+          class: 'dah-visits-guardian-btn' + (ui.guardian === g ? ' is-active' : ''),
+          text: g,
+          onclick: function () {
+            ui.guardian = g;
+            guardianBtns.forEach(function (x) { x.classList.toggle('is-active', x.textContent === g); });
+            updateLivePreview();
+          }
+        });
+        guardianBtns.push(gb);
+        guardianSeg.appendChild(gb);
+      });
+      formPanel.appendChild(h('div', { class: 'dah-visits-field' }, h('label', { text: 'ولي الأمر المدعو' }), guardianSeg));
+
+      // Row 3: Topic (الموضوع) & Receiver (المستقبل)
+      var topicSel = h('select', { class: 'dah-visits-select' });
+      VISIT_TOPICS.forEach(function (tp) {
+        var o = h('option', { value: tp, text: tp });
+        if (ui.topicSelect === tp) o.selected = true;
+        topicSel.appendChild(o);
+      });
+      var customTopicOpt = h('option', { value: '__custom__', text: '— موضوع آخر (كتابة يدوية) —' });
+      if (ui.topicSelect === '__custom__') customTopicOpt.selected = true;
+      topicSel.appendChild(customTopicOpt);
+
+      var customTopicInput = h('input', {
+        type: 'text',
+        class: 'dah-visits-input',
+        value: ui.customTopic,
+        placeholder: 'اكتب موضوع الموعد هنا...',
+        style: ui.topicSelect === '__custom__' ? 'margin-top:6px;' : 'display:none; margin-top:6px;'
+      });
+
+      var receiverSel = h('select', { class: 'dah-visits-select' });
+      receiverOptions.forEach(function (rc) {
+        var o = h('option', { value: rc, text: rc });
+        if (ui.receiverSelect === rc) o.selected = true;
+        receiverSel.appendChild(o);
+      });
+      var customRecOpt = h('option', { value: '__custom__', text: '— مستقبل آخر (كتابة يدوية) —' });
+      if (ui.receiverSelect === '__custom__') customRecOpt.selected = true;
+      receiverSel.appendChild(customRecOpt);
+
+      var customRecInput = h('input', {
+        type: 'text',
+        class: 'dah-visits-input',
+        value: ui.customReceiver,
+        placeholder: 'اكتب اسم المستقبل / الإطار...',
+        style: ui.receiverSelect === '__custom__' ? 'margin-top:6px;' : 'display:none; margin-top:6px;'
+      });
+
+      formPanel.appendChild(h('div', { class: 'dah-visits-grid-2' },
+        h('div', { class: 'dah-visits-field' }, h('label', { text: 'الموضوع (قالب اللقاء) *' }), topicSel, customTopicInput),
+        h('div', { class: 'dah-visits-field' }, h('label', { text: 'المستقبل' }), receiverSel, customRecInput)
+      ));
+
+      // Notes
+      var notesInput = h('textarea', { rows: '2', class: 'dah-visits-textarea', placeholder: 'ملاحظات إضافية حول الزيارة أو التحضير المطلوب (اختياري)...' });
+      notesInput.value = ui.notes;
+      formPanel.appendChild(h('div', { class: 'dah-visits-field' }, h('label', { text: 'ملاحظات إضافية (اختياري)' }), notesInput));
+
+      // Live WhatsApp Template Preview Box
+      var tplBox = h('div', { class: 'dah-visits-tpl-box' });
+      var tplVarsHost = h('div', { class: 'dah-visits-tpl-vars' });
+      var tplBubble = h('div', { class: 'dah-visits-tpl-bubble' });
+      tplBox.appendChild(h('div', { class: 'dah-visits-tpl-head' },
+        h('strong', { style: 'font-size:0.84rem; color:#172F50;', text: 'معاينة الإرسال الفوري بقالب WhatsApp الرسمي (متغيرات تلقائية)' }),
+        h('span', { class: 'dah-visits-tpl-badge', text: WA_TEMPLATE_NAME + ' • ar' })
+      ));
+      tplBox.appendChild(tplVarsHost);
+      tplBox.appendChild(tplBubble);
+      formPanel.appendChild(tplBox);
+
+      var errBox = h('div', { style: 'display:none; padding:9px 12px; border-radius:10px; background:#FEF2F2; border:1px solid #FCA5A5; color:#991B1B; font-size:0.82rem; font-weight:700;' });
+      formPanel.appendChild(errBox);
+
+      function updateLivePreview() {
+        var childName = selChild ? selChild.full_name : 'اسم الطالب';
+        var dateDMY = formatDateDMY(ui.date);
+        var timeVal = ui.time || '09:00';
+        var topicVal = getActiveTopic() || 'موضوع الموعد';
+        var recVal = getActiveReceiver() || 'إدارة المركز';
+
+        tplVarsHost.textContent = '';
+        [
+          ['{{1}}', 'الطالب', childName],
+          ['{{2}}', 'التاريخ', dateDMY],
+          ['{{3}}', 'الساعة', timeVal],
+          ['{{4}}', 'الموضوع', topicVal]
+        ].forEach(function (item) {
+          tplVarsHost.appendChild(h('div', { class: 'dah-visits-tpl-var' },
+            h('code', { text: item[0] }),
+            h('span', { style: 'color:#475569;', text: item[1] + ': ' }),
+            h('strong', { text: item[2] })
+          ));
+        });
+
+        tplBubble.textContent = '';
+        tplBubble.appendChild(document.createTextNode('السلام عليكم ورحمة الله، ولي أمر الطالب '));
+        tplBubble.appendChild(h('span', { class: 'dah-visits-tpl-hl', text: childName }));
+        tplBubble.appendChild(document.createTextNode('، ندعوكم لحضور '));
+        tplBubble.appendChild(h('span', { class: 'dah-visits-tpl-hl', text: topicVal }));
+        tplBubble.appendChild(document.createTextNode(' يوم '));
+        tplBubble.appendChild(h('span', { class: 'dah-visits-tpl-hl', text: dateDMY }));
+        tplBubble.appendChild(document.createTextNode(' على الساعة '));
+        tplBubble.appendChild(h('span', { class: 'dah-visits-tpl-hl', text: timeVal }));
+        tplBubble.appendChild(document.createTextNode(' بمقر المركز النفسي البيداغوجي دار الإحسان.'));
+        tplBubble.appendChild(h('div', { style: 'margin-top:6px; font-size:0.76rem; color:#475569; font-weight:700;', text: 'المدعو: ' + ui.guardian + ' • المستقبل: ' + recVal + ' • السنة: ' + (ui.academicYear || '—') }));
+      }
+
+      yearInput.oninput = function () { ui.academicYear = yearInput.value; updateLivePreview(); };
+      dateInput.onchange = function () {
+        ui.date = dateInput.value;
+        dayHint.textContent = getArabicWeekday(ui.date) ? ('يوم ' + getArabicWeekday(ui.date) + ' — ' + formatDateDMY(ui.date)) : '';
+        updateLivePreview();
+      };
+      timeInput.onchange = function () {
+        ui.time = timeInput.value;
+        timeChipBtns.forEach(function (x) { x.classList.toggle('is-active', x.textContent === ui.time); });
+        updateLivePreview();
+      };
+      topicSel.onchange = function () {
+        ui.topicSelect = topicSel.value;
+        customTopicInput.style.display = ui.topicSelect === '__custom__' ? 'block' : 'none';
+        if (ui.topicSelect === '__custom__') customTopicInput.focus();
+        updateLivePreview();
+      };
+      customTopicInput.oninput = function () { ui.customTopic = customTopicInput.value; updateLivePreview(); };
+      receiverSel.onchange = function () {
+        ui.receiverSelect = receiverSel.value;
+        customRecInput.style.display = ui.receiverSelect === '__custom__' ? 'block' : 'none';
+        if (ui.receiverSelect === '__custom__') customRecInput.focus();
+        updateLivePreview();
+      };
+      customRecInput.oninput = function () { ui.customReceiver = customRecInput.value; updateLivePreview(); };
+      notesInput.oninput = function () { ui.notes = notesInput.value; };
+
+      async function saveVisit(alsoSendWhatsApp) {
+        if (ui.saving) return;
         errBox.style.display = 'none';
-        var titleVal = String(titleInput.value || '').trim();
-        var startsVal = String(startsInput.value || '').trim();
-        var endsVal = String(endsInput.value || '').trim();
-        var descVal = String(descInput.value || '').trim() || null;
+        var child = getSelectedChild();
+        if (!child) {
+          errBox.textContent = 'يرجى اختيار القسم ثم اللقب ثم الطالب أولاً.';
+          errBox.style.display = 'block';
+          return;
+        }
+        var topicVal = getActiveTopic();
+        if (!topicVal) {
+          errBox.textContent = 'يرجى اختيار موضوع الموعد أو كتابته.';
+          errBox.style.display = 'block';
+          return;
+        }
+        if (!ui.date || !ui.time) {
+          errBox.textContent = 'يرجى تحديد تاريخ وساعة الموعد.';
+          errBox.style.display = 'block';
+          return;
+        }
+        if (alsoSendWhatsApp && !pInfo.normPhone) {
+          errBox.textContent = 'لا يمكن الإرسال عبر WhatsApp لأن رقم هاتف الولي غير مسجل. يمكنك الحفظ فقط أو تصحيح رقم الهاتف أولاً.';
+          errBox.style.display = 'block';
+          return;
+        }
 
-        if (!titleVal) { errBox.textContent = 'يرجى كتابة موضوع الموعد.'; errBox.style.display = 'block'; return; }
-        if (!startsVal) { errBox.textContent = 'يرجى تحديد تاريخ ووقت بداية الموعد.'; errBox.style.display = 'block'; return; }
-        if (endsVal && endsVal < startsVal) { errBox.textContent = 'وقت نهاية الموعد يجب أن يكون بعد وقت البداية.'; errBox.style.display = 'block'; return; }
-
-        var startsIso = new Date(startsVal).toISOString();
-        var endsIso = endsVal ? new Date(endsVal).toISOString() : null;
+        ui.saving = true;
+        btnSaveAndSend.disabled = true;
+        btnSaveOnly.disabled = true;
+        btnSaveAndSend.textContent = alsoSendWhatsApp ? 'جارٍ الحفظ والإرسال عبر WhatsApp...' : 'جارٍ الحفظ...';
 
         try {
-          if (state.mode === 'all') {
-            var pAll = { title: titleVal, starts_at: startsIso, ends_at: endsIso, location: null, audience: 'all', child_id: null, description: descVal, status: state.status || 'scheduled' };
-            if (a) await C.rest('PATCH', '/appointments?id=eq.' + uid(a.id), pAll);
-            else await C.rest('POST', '/appointments', pAll);
-          } else if (state.mode === 'single_parent') {
-            if (!state.sectionId) { errBox.textContent = 'يرجى اختيار القسم أولاً.'; errBox.style.display = 'block'; return; }
-            if (!state.childId) { errBox.textContent = 'يرجى اختيار الطالب.'; errBox.style.display = 'block'; return; }
-            var pOne = { title: titleVal, starts_at: startsIso, ends_at: endsIso, location: null, audience: 'child', child_id: state.childId, description: descVal, status: state.status || 'scheduled' };
-            if (a) await C.rest('PATCH', '/appointments?id=eq.' + uid(a.id), pOne);
-            else await C.rest('POST', '/appointments', pOne);
-          } else if (state.mode === 'sections') {
-            var chosen = Object.keys(state.selectedSections).filter(function (id) { return state.selectedSections[id]; });
-            if (!chosen.length) { errBox.textContent = 'يرجى اختيار قسم واحد على الأقل.'; errBox.style.display = 'block'; return; }
-            var tKids = kids.filter(function (k) { return chosen.indexOf(String(k.section_id)) >= 0; });
-            if (!tKids.length) { errBox.textContent = 'لا يوجد طلبة مسجلون في الأقسام المختارة.'; errBox.style.display = 'block'; return; }
-            var batch = tKids.map(function (k) {
-              return { title: titleVal, starts_at: startsIso, ends_at: endsIso, location: null, audience: 'child', child_id: k.id, description: descVal, status: 'scheduled' };
-            });
-            await C.rest('POST', '/appointments', batch);
+          var startsIso = new Date(ui.date + 'T' + ui.time).toISOString();
+          var recVal = getActiveReceiver() || null;
+          var payload = {
+            title: topicVal,
+            starts_at: startsIso,
+            ends_at: null,
+            location: recVal,
+            audience: 'child',
+            child_id: child.id,
+            description: buildVisitDescription({
+              academicYear: String(ui.academicYear || '').trim(),
+              guardian: ui.guardian,
+              receiver: recVal || '',
+              notes: String(ui.notes || '').trim()
+            }),
+            status: 'scheduled'
+          };
+
+          var savedId = ui.editingId || null;
+          if (ui.editingId) {
+            await C.rest('PATCH', '/appointments?id=eq.' + uid(ui.editingId), payload);
+          } else {
+            var created = await C.rest('POST', '/appointments', payload);
+            if (Array.isArray(created) && created[0] && created[0].id) savedId = created[0].id;
+            else if (created && created.id) savedId = created.id;
           }
-          closeModal();
+
+          if (alsoSendWhatsApp) {
+            try {
+              await sendWhatsAppTemplateForAppt(child, ui.date, ui.time, topicVal, savedId);
+              toast('تم حفظ الموعد وإرسال دعوة قالب WhatsApp بنجاح.', 'ok');
+            } catch (waErr) {
+              toast('تم حفظ الموعد، لكن تعذر إرسال WhatsApp: ' + ((waErr && waErr.message) || 'خطأ غير متوقع'), 'bad');
+            }
+          } else {
+            toast(ui.editingId ? 'تم تحديث بيانات الموعد بنجاح.' : 'تم حفظ الموعد بنجاح.', 'ok');
+          }
+
+          ui.editingId = null;
+          ui.notes = '';
           bust();
-          toast('تم حفظ وإرسال الموعد بنجاح.', 'ok');
-          go('appts');
+          rows = await get('appts');
+          todayCount = rows.filter(function (r) { return r && r.starts_at && String(r.starts_at).slice(0, 10) === todayStr && r.status !== 'cancelled'; }).length;
+          upcomingCount = rows.filter(function (r) { return r && r.starts_at && Date.parse(r.starts_at) >= Date.now() && r.status !== 'cancelled'; }).length;
+          ui.saving = false;
+          renderRoot();
         } catch (ex) {
+          ui.saving = false;
+          btnSaveAndSend.disabled = false;
+          btnSaveOnly.disabled = false;
+          btnSaveAndSend.textContent = 'حفظ وإرسال عبر WhatsApp';
           errBox.textContent = (ex && ex.message) || 'تعذر حفظ الموعد.';
           errBox.style.display = 'block';
         }
       }
 
-      card.appendChild(h('div', { style: 'display:flex; gap:8px; padding-top:10px; border-top:1px solid #E2E8F0;' },
-        h('button', { type: 'button', class: 'btn primary', style: 'background:linear-gradient(135deg,#154C9A,#2575EB); color:#FFF; border:none; padding:10px 20px; border-radius:11px; font-weight:800; cursor:pointer;', text: 'حفظ وإرسال الموعد', onclick: handleSubmit }),
-        h('button', { type: 'button', class: 'btn', style: 'background:#F1F5F9; color:#0F2C59; border:1px solid #CBD5E1; padding:10px 16px; border-radius:11px; font-weight:700; cursor:pointer;', text: 'إلغاء', onclick: closeModal })
-      ));
-      renderDynamicTarget();
+      var btnSaveAndSend = h('button', {
+        type: 'button',
+        class: 'dah-visits-btn-primary',
+        disabled: !selChild,
+        onclick: function () { saveVisit(true); }
+      }, makeSvgIcon('s-whatsapp'), h('span', { text: ui.editingId ? 'تحديث وإرسال عبر WhatsApp' : 'حفظ وإرسال عبر WhatsApp' }));
+
+      var btnSaveOnly = h('button', {
+        type: 'button',
+        class: 'dah-visits-btn-secondary',
+        disabled: !selChild,
+        text: ui.editingId ? 'تحديث الموعد فقط' : 'حفظ الموعد فقط',
+        onclick: function () { saveVisit(false); }
+      });
+
+      var btnHistory = h('button', {
+        type: 'button',
+        class: 'dah-visits-btn-history',
+        disabled: !selChild,
+        text: 'قائمة الزيارات للطالب' + (selChild ? (' (' + childVisitsCount + ')') : ''),
+        onclick: function () { openStudentHistoryModal(selChild); }
+      });
+
+      var actionsRow = h('div', { class: 'dah-visits-actions' }, btnSaveAndSend, btnSaveOnly, btnHistory);
+      if (ui.editingId) {
+        actionsRow.appendChild(h('button', {
+          type: 'button',
+          class: 'dah-visits-btn-history',
+          text: 'إلغاء التعديل',
+          onclick: function () { ui.editingId = null; ui.notes = ''; renderVisitWorkspace(host); }
+        }));
+      }
+      formPanel.appendChild(actionsRow);
+
+      updateLivePreview();
     }
 
-    listView(v, {
-      title: 'المواعيد والأنشطة المبرمجة', addLabel: 'إضافة موعد', onAdd: function () { edit(null); }, rows: rows, empty: 'لا توجد مواعيد مسجلة.',
-      search: function (r) { return r.title + ' ' + (r.location || '') + ' ' + (r.audience === 'child' ? nameOf(kids, r.child_id) : 'الجميع'); },
-      filters: [{ label: 'الحالة', opts: [['scheduled', 'قائم'], ['cancelled', 'ملغى']], test: function (r, x) { return r.status === x; } }],
-      cols: [
-        { label: 'العنوان', get: function (r) { return r.title; }, sort: function (r) { return r.title; } },
-        { label: 'الوقت', get: function (r) { return fmt(r.starts_at, true); }, sort: function (r) { return r.starts_at; } },
-        { label: 'المعنيون', get: function (r) { return r.audience === 'all' ? 'جميع الأولياء' : 'خاص بـ ' + nameOf(kids, r.child_id); } },
-        { label: 'المكان', get: function (r) { return r.location || '—'; } },
-        { label: 'الحالة', get: function (r) { return badge(r.status === 'scheduled' ? 'قائم' : 'ملغى', r.status === 'scheduled' ? 'ok' : 'bad'); } }
-      ],
-      actions: function (r) {
-        return [
-          rbtn('تعديل', function () { return edit(r); }),
-          rbtn('حذف', async function () { if (!(await ask({ title: 'حذف الموعد؟', msg: 'سيُحذف نهائيًا.', ok: 'حذف', danger: true }))) return; await C.rest('DELETE', '/appointments?id=eq.' + uid(r.id)); bust(); go('appts'); }, 'danger')
-        ];
-      }
-    });
-    if (window.DEEvalScheduler && typeof window.DEEvalScheduler.mountSchedulerUI === 'function') {
-      window.DEEvalScheduler.mountSchedulerUI(v, {
-        h: h, C: C, toast: toast, ask: ask,
-        kids: kids, sections: sections, parents: parents, parentChildren: parentChildren
+    function renderAppointmentsLog(host) {
+      host.textContent = '';
+      listView(host, {
+        title: 'سجل جميع المواعيد والأنشطة المبرمجة',
+        addLabel: 'موعد جماعي (للكل / لأقسام)',
+        onAdd: function () { openGroupApptModal(null); },
+        rows: rows,
+        empty: 'لا توجد مواعيد مسجلة.',
+        search: function (r) {
+          return String(r.title || '') + ' ' + String(r.location || '') + ' ' + String(r.description || '') + ' ' + (r.audience === 'child' ? nameOf(kids, r.child_id) : 'الجميع');
+        },
+        filters: [{ label: 'الحالة', opts: [['scheduled', 'قائم'], ['cancelled', 'ملغى']], test: function (r, x) { return r.status === x; } }],
+        cols: [
+          { label: 'الموضوع', get: function (r) { return r.title; }, sort: function (r) { return r.title; } },
+          { label: 'التاريخ والساعة', get: function (r) { return fmt(r.starts_at, true); }, sort: function (r) { return r.starts_at; } },
+          { label: 'المعنيون', get: function (r) { return r.audience === 'all' ? 'جميع الأولياء' : nameOf(kids, r.child_id); } },
+          { label: 'المستقبل', get: function (r) { return r.location || '—'; } },
+          { label: 'الحالة', get: function (r) { return badge(r.status === 'scheduled' ? 'قائم' : 'ملغى', r.status === 'scheduled' ? 'ok' : 'bad'); } }
+        ],
+        actions: function (r) {
+          var acts = [];
+          if (r.audience === 'child' && r.child_id) {
+            var ch = kids.filter(function (k) { return String(k.id) === String(r.child_id); })[0];
+            if (ch) {
+              acts.push(rbtn('إرسال واتساب', async function () {
+                var dtP = extractDateAndTime(r.starts_at);
+                try {
+                  await sendWhatsAppTemplateForAppt(ch, dtP.date, dtP.time, r.title, r.id);
+                  toast('تم إرسال دعوة القالب عبر WhatsApp لولي ' + ch.full_name + '.', 'ok');
+                } catch (err) {
+                  toast((err && err.message) || 'تعذر إرسال دعوة WhatsApp.', 'bad');
+                }
+              }));
+            }
+          }
+          acts.push(rbtn('تعديل', function () { loadApptIntoForm(r); }));
+          acts.push(rbtn('حذف', async function () {
+            if (!(await ask({ title: 'حذف الموعد؟', msg: 'سيُحذف نهائيًا.', ok: 'حذف', danger: true }))) return;
+            await C.rest('DELETE', '/appointments?id=eq.' + uid(r.id));
+            bust();
+            go('appts');
+          }, 'danger'));
+          return acts;
+        }
       });
     }
+
+    renderRoot();
   }
 
   /* =====================================================================
