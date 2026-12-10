@@ -2452,3 +2452,147 @@ button[style*="background:#14264C"], button[style*="background:#0F2C59"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+/* ==========================================================================
+   نافذة تشخيص WhatsApp السحابي — أسلوب Crystal Blue الزجاجي الفاتح
+   ========================================================================== */
+.dah-diag-modal {
+  direction: rtl;
+  max-width: 720px;
+}
+.dah-diag-head {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1.5px solid rgba(36, 75, 120, 0.14);
+}
+.dah-diag-loading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #EFF6FF 0%, #F8FAFC 100%);
+  border: 1.5px solid #BFDBFE;
+  margin: 12px 0;
+}
+.dah-diag-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 3px solid #BFDBFE;
+  border-top-color: #154C9A;
+  animation: dahDiagSpin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+@keyframes dahDiagSpin {
+  to { transform: rotate(360deg); }
+}
+.dah-diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 54vh;
+  overflow-y: auto;
+  padding-left: 2px;
+}
+.dah-diag-row {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid #CBD5E1;
+  border-right: 4px solid #64748B;
+  border-radius: 12px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.dah-diag-row.is-ok {
+  border-right-color: #2563EB;
+  background: linear-gradient(135deg, #F0F7FF 0%, #FFFFFF 100%);
+}
+.dah-diag-row.is-warn {
+  border-right-color: #D97706;
+  background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 100%);
+}
+.dah-diag-row.is-bad {
+  border-right-color: #DC2626;
+  background: linear-gradient(135deg, #FEF2F2 0%, #FFFFFF 100%);
+}
+.dah-diag-row.is-unverified {
+  border-right-color: #64748B;
+  background: #F8FAFC;
+}
+.dah-diag-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.dah-diag-row-label {
+  font-size: 0.85rem;
+  font-weight: 800;
+  color: #172F50;
+}
+.dah-diag-row-val {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #1E293B;
+  word-break: break-word;
+}
+.dah-diag-row-note {
+  font-size: 0.76rem;
+  color: #475569;
+  word-break: break-word;
+}
+.dah-diag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+.dah-diag-pill.is-ok {
+  background: #DBEAFE;
+  color: #154C9A;
+  border: 1px solid #93C5FD;
+}
+.dah-diag-pill.is-warn {
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+}
+.dah-diag-pill.is-bad {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1px solid #FCA5A5;
+}
+.dah-diag-pill.is-unverified {
+  background: #E2E8F0;
+  color: #334155;
+  border: 1px solid #CBD5E1;
+}
+.dah-diag-errors-box {
+  margin-top: 10px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dah-diag-err-item {
+  background: #FFFFFF;
+  border: 1px solid #FECACA;
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.dah-diag-err-code {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #FEE2E2;
+  color: #991B1B;
+  font-size: 0.75rem;
+  font-weight: 800;
+}

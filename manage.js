@@ -17632,42 +17632,282 @@
     }
 
     async function openDiagnose() {
-      var body = h('div', { class: 'modal-body' },
-        h('h2', { class: 'att-mhead' }, makeSvgIcon('s-whatsapp'), h('span', { text: 'فحص ربط واتساب السحابي' })),
-        h('div', { class: 'att-empty', text: 'جارٍ الفحص…' })
-      );
-      openModal(body);
-      var r;
-      try { r = await C.fn('send-whatsapp', { action: 'diagnose' }); }
-      catch (e) { r = { success: false, error: (e && e.message) || 'تعذّر الاتصال بالدالة السحابية.' }; }
-      body.textContent = '';
-      body.appendChild(h('h2', { class: 'att-mhead' }, makeSvgIcon('s-whatsapp'), h('span', { text: 'فحص ربط واتساب السحابي' })));
-      if (!r || !r.success) {
-        body.appendChild(h('div', { class: 'att-diag bad', text: (r && r.error) || 'فشل الفحص.' }));
-      } else {
-        function dRow(ok, label, val) {
-          return h('div', { class: 'att-diag ' + (ok === true ? 'ok' : ok === false ? 'bad' : 'warn') },
-            h('b', { text: (ok === true ? '✓ ' : ok === false ? '✖ ' : '• ') + label }),
-            val ? h('span', { text: String(val) }) : null
-          );
-        }
-        if (r.phone) body.appendChild(r.phone.error ? dRow(false, 'رقم الجمعية', r.phone.error) : dRow(true, 'رقم الجمعية', [r.phone.display_phone_number, r.phone.verified_name, r.phone.status].filter(Boolean).join(' · ')));
-        if (r.template_configured) {
-          var tc = r.template_configured;
-          var tplApproved = tc.found && tc.status === 'APPROVED';
-          body.appendChild(dRow(tplApproved, 'قالب الغياب (' + tc.name + ')', tc.found ? (tplApproved ? 'معتمد وجاهز (APPROVED)' : 'قيد المراجعة / غير معتمد (' + tc.status + ')') : 'غير موجود في Meta'));
-        }
-        if (Array.isArray(r.templates)) {
-          var tplNames = r.templates.map(function (t) {
-            return (t.name || '—') + ' [' + (t.language || '?') + ' · ' + (t.status || '?') + ']';
-          });
-          body.appendChild(dRow(r.templates.length > 0, 'القوالب الموجودة في حساب Meta (' + r.templates.length + ')', tplNames.length ? tplNames.join(' ، ') : 'لا توجد أي قوالب في هذا الحساب'));
-        }
-        if (r.hints && r.hints.length) {
-          r.hints.forEach(function (x) { body.appendChild(h('div', { class: 'att-diag warn', text: '→ ' + x })); });
-        }
+      var TARGET_APP_ID = '14520545235560130';
+      var TIMEOUT_MS = 20000;
+      var body = h('div', { class: 'modal-body dah-diag-modal' });
+
+      function formatCheckTime(iso) {
+        if (!iso) return new Date().toLocaleString('ar-DZ');
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return String(iso);
+        return d.toLocaleString('ar-DZ', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
       }
-      body.appendChild(h('div', { class: 'modal-actions' }, h('button', { type: 'button', class: 'btn light', text: 'إغلاق', onclick: closeModal })));
+
+      function statusBadge(kind) {
+        var map = {
+          ok: { cls: 'is-ok', txt: 'ناجح' },
+          warn: { cls: 'is-warn', txt: 'تحذير' },
+          bad: { cls: 'is-bad', txt: 'فشل' },
+          unverified: { cls: 'is-unverified', txt: 'لم يتم التحقق' }
+        };
+        var m = map[kind] || map.unverified;
+        return h('span', { class: 'dah-diag-pill ' + m.cls, text: m.txt });
+      }
+
+      function diagRow(kind, label, detail, metaNote) {
+        return h('div', { class: 'dah-diag-row is-' + (kind || 'unverified') },
+          h('div', { class: 'dah-diag-row-top' },
+            h('strong', { class: 'dah-diag-row-label', text: label }),
+            statusBadge(kind)
+          ),
+          detail ? h('div', { class: 'dah-diag-row-val', text: String(detail) }) : null,
+          metaNote ? h('div', { class: 'dah-diag-row-note', text: String(metaNote) }) : null
+        );
+      }
+
+      async function runDiagnose() {
+        body.textContent = '';
+        body.appendChild(h('div', { class: 'dah-diag-head' },
+          h('div', { style: 'display:flex; align-items:center; gap:9px;' },
+            makeSvgIcon('s-whatsapp'),
+            h('div', null,
+              h('h2', { style: 'margin:0; font-size:1.1rem; font-weight:900; color:#172F50;', text: 'فحص ربط واتساب السحابي (WhatsApp Cloud API)' }),
+              h('div', { style: 'font-size:0.78rem; color:#475569;', text: 'التحقق من الاتصال بـ Supabase والأسرار وصلاحية التطبيق دون كشف أي قيم سرية' })
+            )
+          )
+        ));
+        body.appendChild(h('div', { class: 'dah-diag-loading' },
+          h('span', { class: 'dah-diag-spinner' }),
+          h('div', null,
+            h('strong', { style: 'display:block; color:#172F50;', text: 'جارٍ فحص الربط السحابي...' }),
+            h('span', { style: 'font-size:0.8rem; color:#475569;', text: 'يتم الآن استدعاء دالة send-whatsapp ومطابقة إعدادات Meta (بحد أقصى 20 ثانية).' })
+          )
+        ));
+
+        var r = null;
+        var callError = null;
+        try {
+          var timeoutPromise = new Promise(function (_, reject) {
+            setTimeout(function () {
+              var te = new Error('انتهت مهلة الانتظار (20 ثانية) قبل استلام رد من خادم Supabase.');
+              te.code = 'TIMEOUT';
+              reject(te);
+            }, TIMEOUT_MS);
+          });
+          r = await Promise.race([
+            C.fn('send-whatsapp', { action: 'diagnose' }),
+            timeoutPromise
+          ]);
+        } catch (e) {
+          callError = {
+            code: (e && (e.code || (e.status ? ('HTTP_' + e.status) : ''))) || 'REQUEST_ERROR',
+            message: (e && e.message) || 'تعذّر الاتصال بالدالة السحابية.'
+          };
+        }
+
+        body.textContent = '';
+        body.appendChild(h('div', { class: 'dah-diag-head' },
+          h('div', { style: 'display:flex; align-items:center; gap:9px;' },
+            makeSvgIcon('s-whatsapp'),
+            h('div', null,
+              h('h2', { style: 'margin:0; font-size:1.1rem; font-weight:900; color:#172F50;', text: 'نتيجة فحص ربط واتساب السحابي' }),
+              h('div', { style: 'font-size:0.78rem; color:#475569;', text: 'تاريخ ووقت الفحص: ' + formatCheckTime(r && r.checked_at) })
+            )
+          )
+        ));
+
+        if (callError || !r || r.success === false) {
+          var errCode = (callError && callError.code) || (r && (r.error_code || r.code)) || 'DIAGNOSE_FAILED';
+          var errMsg = (callError && callError.message) || (r && r.error) || 'تعذّر إتمام فحص WhatsApp من الخادم.';
+          var sbOk = !(callError && (callError.code === 'TIMEOUT' || callError.code === 'REQUEST_ERROR' || callError.code === 'HTTP_0'));
+          var listErr = h('div', { class: 'dah-diag-list' },
+            diagRow(sbOk ? 'ok' : 'bad', 'حالة الاتصال بـ Supabase', sbOk ? 'تم الوصول إلى الخادم لكن الدالة أرجعت خطأً' : errMsg),
+            diagRow('bad', 'سبب الفحص غير المكتمل', errMsg, 'رمز الخطأ: ' + errCode),
+            diagRow('unverified', 'بقية عناصر Meta (الرمز، رقم الهاتف، WABA، Webhook)', 'لم يتم التحقق بسبب توقف الطلب عند الخطأ أعلاه.')
+          );
+          body.appendChild(listErr);
+        } else {
+          var sec = (r.secrets && typeof r.secrets === 'object') ? r.secrets : {};
+          var tc = (r.token_check && typeof r.token_check === 'object') ? r.token_check : null;
+          var wh = (r.webhook_setup && typeof r.webhook_setup === 'object') ? r.webhook_setup : null;
+
+          var hasToken = typeof sec.WA_ACCESS_TOKEN === 'boolean' ? sec.WA_ACCESS_TOKEN : null;
+          var hasPid = typeof sec.WHATSAPP_PHONE_NUMBER_ID === 'boolean' ? sec.WHATSAPP_PHONE_NUMBER_ID : null;
+          var hasWaba = typeof sec.WHATSAPP_BUSINESS_ACCOUNT_ID === 'boolean' ? sec.WHATSAPP_BUSINESS_ACCOUNT_ID : null;
+
+          var extractedAppId = (tc && tc.app_id) || (wh && wh.app_id) || '';
+          var appMatchKind = 'unverified';
+          var appMatchText = 'لم يتم التحقق: تعذّر استخراج App ID من الرمز أو الإعدادات.';
+          if (extractedAppId) {
+            if (String(extractedAppId).trim() === TARGET_APP_ID) {
+              appMatchKind = 'ok';
+              appMatchText = 'مطابق تماماً للتطبيق المقصود (' + TARGET_APP_ID + ')';
+            } else {
+              appMatchKind = 'bad';
+              appMatchText = 'غير مطابق! التطبيق الفعلي (' + extractedAppId + ') يختلف عن التطبيق المقصود (' + TARGET_APP_ID + ')';
+            }
+          }
+
+          var tokenValidKind = 'unverified';
+          var tokenValidText = 'لم يتم التحقق من صلاحية الرمز عبر Graph API.';
+          var tokenMeta = '';
+          if (tc) {
+            if (tc.checked) {
+              if (tc.is_valid === true) {
+                tokenValidKind = 'ok';
+                tokenValidText = 'الرمز صالح ومعتمد من Meta' + (tc.application ? (' — التطبيق: ' + tc.application) : '');
+              } else if (tc.is_valid === false) {
+                tokenValidKind = 'bad';
+                tokenValidText = 'الرمز غير صالح أو منتهي الصلاحية' + (tc.error ? (': ' + tc.error) : '');
+              } else {
+                tokenValidKind = 'unverified';
+                tokenValidText = 'استجاب خادم Meta لكن لم يحدد حالة is_valid.';
+              }
+              var expStr = tc.expires_at === 0 ? 'دائم (لا ينتهي)' : (tc.expires_at ? new Date(tc.expires_at * 1000).toLocaleString('ar-DZ') : '');
+              var scopesStr = (Array.isArray(tc.scopes) && tc.scopes.length) ? ('الصلاحيات: ' + tc.scopes.join('، ')) : '';
+              tokenMeta = [expStr ? ('انتهاء الصلاحية: ' + expStr) : '', scopesStr].filter(Boolean).join(' • ');
+            } else {
+              tokenValidKind = hasToken === false ? 'bad' : 'warn';
+              tokenValidText = tc.error ? ('تعذّر التحقق: ' + tc.error) : 'لم يتم التحقق من الرمز.';
+              if (tc.code) tokenMeta = 'رمز الخطأ: ' + tc.code + (tc.explanation ? (' — ' + tc.explanation) : '');
+            }
+          }
+
+          // Phone Number ID + Meta Phone Status
+          var phoneKind = hasPid === true ? 'ok' : (hasPid === false ? 'bad' : 'unverified');
+          var phoneText = hasPid === true ? 'مضبوط في أسرار Supabase' : (hasPid === false ? 'غير مضبوط في أسرار Supabase' : 'لم يتم التحقق');
+          var phoneNote = '';
+          if (r.phone) {
+            if (r.phone.error) {
+              phoneKind = 'bad';
+              phoneText = 'مضبوط لكن فشل الاستعلام من Meta: ' + r.phone.error;
+              phoneNote = (r.phone.code ? ('رمز الخطأ: ' + r.phone.code + ' — ') : '') + (r.phone.explanation || '');
+            } else {
+              phoneKind = 'ok';
+              phoneText = [r.phone.display_phone_number, r.phone.verified_name, r.phone.status, r.phone.quality_rating ? ('الجودة: ' + r.phone.quality_rating) : ''].filter(Boolean).join(' · ') || 'مضبوط ومتحقق منه';
+            }
+          } else if (hasPid === true && hasToken !== true) {
+            phoneKind = 'unverified';
+            phoneNote = 'موجود في الأسرار لكن لم يتم التحقق منه عبر Meta بسبب غياب رمز الوصول.';
+          }
+
+          // WABA Subscription
+          var wabaSubKind = 'unverified';
+          var wabaSubText = 'لم يتم التحقق من اشتراك التطبيق في WABA.';
+          var wabaSubNote = '';
+          if (wh && wh.waba_subscribed_apps) {
+            var ws = wh.waba_subscribed_apps;
+            if (Array.isArray(ws)) {
+              if (ws.length > 0) {
+                wabaSubKind = 'ok';
+                var names = ws.map(function (x) { return typeof x === 'string' ? x : ((x && (x.name || x.id)) || 'تطبيق'); });
+                wabaSubText = 'مشترك (' + ws.length + '): ' + names.join(' ، ');
+              } else {
+                wabaSubKind = 'warn';
+                wabaSubText = 'لا يوجد أي تطبيق مشترك في هذا الحساب (WABA) حالياً.';
+              }
+            } else if (ws.not_checked) {
+              wabaSubKind = 'unverified';
+              wabaSubText = 'لم يتم التحقق: ' + (ws.reason || 'بيانات ناقصة');
+            } else if (ws.error) {
+              wabaSubKind = 'bad';
+              wabaSubText = 'فشل فحص الاشتراك: ' + ws.error;
+              wabaSubNote = (ws.code ? ('رمز الخطأ: ' + ws.code + ' — ') : '') + (ws.explanation || '');
+            }
+          }
+
+          // Webhook & Callback URL
+          var hookKind = 'unverified';
+          var hookText = 'لم يتم التحقق من إعدادات Webhook.';
+          var hookNote = (wh && wh.expected_callback) ? ('الرابط المتوقع في Supabase: ' + wh.expected_callback) : '';
+          if (wh && wh.app_webhook) {
+            var aw = wh.app_webhook;
+            if (aw.not_checked) {
+              hookKind = 'unverified';
+              hookText = 'لم يتم التحقق: ' + (aw.reason || 'يتطلب App ID و META_APP_SECRET');
+            } else if (aw.not_configured) {
+              hookKind = 'warn';
+              hookText = 'لا يوجد اشتراك Webhook مفعّل على كائن whatsapp_business_account في Meta.';
+            } else if (aw.error) {
+              hookKind = 'bad';
+              hookText = 'تعذّر قراءة اشتراك Webhook: ' + aw.error;
+              hookNote = [aw.code ? ('رمز الخطأ: ' + aw.code) : '', aw.explanation || '', hookNote].filter(Boolean).join(' • ');
+            } else {
+              var cbMatches = !!(aw.callback_url && wh.expected_callback && String(aw.callback_url).replace(/\/+$/, '') === String(wh.expected_callback).replace(/\/+$/, ''));
+              hookKind = (aw.active && cbMatches) ? 'ok' : 'warn';
+              hookText = 'الحالة: ' + (aw.active ? 'مفعّل' : 'غير مفعّل') + ' • Callback: ' + (aw.callback_url || 'غير محدد');
+              if (Array.isArray(aw.fields) && aw.fields.length) {
+                hookNote = 'الحقول المشتركة: ' + aw.fields.join('، ') + (hookNote ? (' • ' + hookNote) : '');
+              }
+            }
+          }
+
+          var listEl = h('div', { class: 'dah-diag-list' },
+            diagRow(r.supabase_connected !== false ? 'ok' : 'bad', '1. حالة الاتصال بـ Supabase', r.supabase_connected !== false ? 'متصل بنجاح وتم استلام استجابة الدالة السحابية send-whatsapp' : 'غير متصل'),
+            diagRow(hasToken === true ? 'ok' : (hasToken === false ? 'bad' : 'unverified'), '2. رمز الوصول (WhatsApp Access Token)', hasToken === true ? 'موجود ومضبوط في Supabase Secrets (مخفي للأمان)' : (hasToken === false ? 'غير مضبوط في أسرار Supabase' : 'لم يتم التحقق')),
+            diagRow(phoneKind, '3. معرف رقم الهاتف (Phone Number ID)', phoneText, phoneNote),
+            diagRow(hasWaba === true ? 'ok' : (hasWaba === false ? 'bad' : 'unverified'), '4. حساب الأعمال (WhatsApp Business Account ID)', hasWaba === true ? 'موجود ومضبوط في Supabase Secrets' : (hasWaba === false ? 'غير مضبوط في أسرار Supabase' : 'لم يتم التحقق')),
+            diagRow(extractedAppId ? 'ok' : 'unverified', '5. App ID المستخرج', extractedAppId ? (extractedAppId + (wh && wh.app_id_source ? (' (المصدر: ' + (wh.app_id_source === 'token' ? 'رمز الوصول' : 'إعدادات Supabase') + ')') : '')) : 'غير متوفر / لم يتم التحقق'),
+            diagRow(appMatchKind, '6. مطابقة App ID مع التطبيق المقصود (' + TARGET_APP_ID + ')', appMatchText),
+            diagRow(tokenValidKind, '7. نتيجة التحقق من رمز الوصول (debug_token)', tokenValidText, tokenMeta),
+            diagRow(wabaSubKind, '8. حالة اشتراك التطبيق في WABA', wabaSubText, wabaSubNote),
+            diagRow(hookKind, '9. حالة Webhook وعنوان Callback', hookText, hookNote)
+          );
+
+          // Templates summary
+          if (r.template_configured) {
+            var absTpl = r.template_configured;
+            var absKind = absTpl.status === 'APPROVED' ? 'ok' : (absTpl.status === 'UNVERIFIED' ? 'unverified' : (absTpl.found ? 'warn' : 'bad'));
+            listEl.appendChild(diagRow(absKind, 'قالب الغياب (' + absTpl.name + ')', absTpl.status === 'APPROVED' ? 'معتمد وجاهز (APPROVED)' : absTpl.status === 'UNVERIFIED' ? 'لم يتم التحقق من القوالب' : (absTpl.found ? ('الحالة: ' + absTpl.status) : 'غير موجود في WABA')));
+          }
+          if (r.eval_template_configured) {
+            var evTpl = r.eval_template_configured;
+            var evKind = evTpl.status === 'APPROVED' ? 'ok' : (evTpl.status === 'UNVERIFIED' ? 'unverified' : (evTpl.found ? 'warn' : 'bad'));
+            listEl.appendChild(diagRow(evKind, 'قالب المواعيد (' + evTpl.name + ')', evTpl.status === 'APPROVED' ? 'معتمد وجاهز (APPROVED)' : evTpl.status === 'UNVERIFIED' ? 'لم يتم التحقق من القوالب' : (evTpl.found ? ('الحالة: ' + evTpl.status) : 'غير موجود في WABA')));
+          }
+          if (r.templates_error) {
+            listEl.appendChild(diagRow('bad', 'جلب قوالب Meta', r.templates_error.message || 'فشل جلب القوالب', 'رمز الخطأ: ' + (r.templates_error.code || '—') + (r.templates_error.explanation ? (' — ' + r.templates_error.explanation) : '')));
+          } else if (Array.isArray(r.templates)) {
+            var tplListStr = r.templates.map(function (t) { return (t.name || '—') + ' [' + (t.language || '?') + ' · ' + (t.status || '?') + ']'; }).join(' ، ');
+            listEl.appendChild(diagRow(r.templates.length > 0 ? 'ok' : 'warn', 'القوالب المسجلة في Meta (' + r.templates.length + ')', tplListStr || 'لا توجد قوالب في هذا الحساب'));
+          }
+
+          body.appendChild(listEl);
+
+          // Actual Errors Section
+          var errs = Array.isArray(r.errors) ? r.errors : [];
+          if (errs.length) {
+            var errWrap = h('div', { class: 'dah-diag-errors-box' },
+              h('div', { style: 'font-weight:900; font-size:0.88rem; color:#991B1B; margin-bottom:6px;', text: 'الأخطاء الفعلية المكتشفة (' + errs.length + ')' })
+            );
+            errs.forEach(function (er) {
+              errWrap.appendChild(h('div', { class: 'dah-diag-err-item' },
+                h('div', { style: 'display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;' },
+                  h('strong', { text: er.area || 'خطأ' }),
+                  h('code', { class: 'dah-diag-err-code', text: 'رمز: ' + (er.code || '—') })
+                ),
+                h('div', { style: 'font-size:0.81rem; color:#7F1D1D; margin-top:2px;', text: er.message || '' }),
+                er.explanation ? h('div', { style: 'font-size:0.78rem; color:#475569; margin-top:2px;', text: 'التفسير: ' + er.explanation }) : null
+              ));
+            });
+            body.appendChild(errWrap);
+          }
+
+          if (Array.isArray(r.hints) && r.hints.length) {
+            r.hints.forEach(function (x) {
+              body.appendChild(diagRow('warn', 'ملاحظة تشغيلية', x));
+            });
+          }
+        }
+
+        body.appendChild(h('div', { class: 'modal-actions', style: 'display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-top:12px;' },
+          h('button', { type: 'button', class: 'btn primary', text: 'إعادة الفحص', onclick: function () { runDiagnose(); } }),
+          h('button', { type: 'button', class: 'btn light', text: 'إغلاق', onclick: closeModal })
+        ));
+      }
+
+      openModal(body);
+      await runDiagnose();
     }
 
     function renderDailyTab() {

@@ -204,8 +204,9 @@
       var res;
       try { res = await fetch(base + path, { method: method, headers: hd, body: body === undefined ? undefined : (isBin ? body : JSON.stringify(body)) }); }
       catch (e) {
-        var errText = path.indexOf('/functions/v1/') === 0
-          ? 'تعذّر الاتصال بالدالة السحابية. يرجى التأكد من نشر دالة admin-users في Supabase.'
+        var fnMatch = /^\/functions\/v1\/([^/?#]+)/.exec(String(path || ''));
+        var errText = fnMatch
+          ? ('تعذّر الاتصال بالدالة السحابية (' + fnMatch[1] + '). تحقق من الشبكة ونشر الدالة في Supabase.')
           : 'تعذّر الاتصال بالخادم. تحقق من الإنترنت.';
         var ne = new Error(errText); ne.status = 0; throw ne;
       }
@@ -213,8 +214,10 @@
       try { j = txt ? JSON.parse(txt) : null; } catch (e) { j = null; }
       if (!res.ok) {
         var r = (j && (j.msg || j.message || j.error_description || j.error)) || '';
-        var er = new Error(friendly(res.status, r, j && (j.code || j.error_code)));
+        var errCode = j && (j.error_code || j.code || '');
+        var er = new Error(friendly(res.status, r, errCode));
         er.status = res.status;
+        if (errCode) er.code = String(errCode);
         if (root.console) console.warn('API', res.status, j && (j.code || j.error_code) || '');     // لا نسجّل المحتوى
         throw er;
       }
